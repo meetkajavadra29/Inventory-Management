@@ -53,6 +53,15 @@ class StockMovement(models.Model):
     product = models.ForeignKey("products.Product", on_delete=models.PROTECT, related_name="stock_movements")
     movement_type = models.CharField(max_length=20, choices=MovementType.choices)
     quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    stock_before = models.PositiveIntegerField(
+    null=True,
+    blank=True,
+    )
+
+    stock_after = models.PositiveIntegerField(
+    null=True,
+    blank=True,
+    )
     reference_type = models.CharField(max_length=20, choices=ReferenceType.choices, blank=True)
     reference_id = models.PositiveBigIntegerField(null=True, blank=True)
     notes = models.TextField(blank=True)

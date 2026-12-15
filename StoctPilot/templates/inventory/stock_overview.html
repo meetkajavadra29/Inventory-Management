@@ -1,0 +1,143 @@
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Warehouse Stock Overview</h2>
+
+        <a href="{% url 'inventory:warehouse_list' %}"
+           class="btn btn-outline-secondary">
+            Warehouses
+        </a>
+    </div>
+
+    <!-- Search and Filters -->
+    <form method="GET" class="row g-2 mb-4">
+
+        <div class="col-md-4">
+            <input
+                type="text"
+                name="q"
+                class="form-control"
+                placeholder="Search product, SKU or barcode"
+                value="{{ search_query }}"
+            >
+        </div>
+
+        <div class="col-md-3">
+            <select name="warehouse" class="form-select">
+                <option value="">All Warehouses</option>
+
+                {% for warehouse in warehouses %}
+                    <option value="{{ warehouse.id }}"
+                        {% if selected_warehouse == warehouse.id|stringformat:"s" %}selected{% endif %}>
+                        {{ warehouse.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-md-3">
+            <select name="status" class="form-select">
+                <option value="">All Stock Status</option>
+                <option value="in" {% if selected_status == "in" %}selected{% endif %}>
+                    In Stock
+                </option>
+                <option value="low" {% if selected_status == "low" %}selected{% endif %}>
+                    Low Stock
+                </option>
+                <option value="out" {% if selected_status == "out" %}selected{% endif %}>
+                    Out of Stock
+                </option>
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-primary w-100">
+                Filter
+            </button>
+        </div>
+
+    </form>
+
+    <!-- Stock Table -->
+    <div class="card shadow-sm">
+        <div class="card-body">
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+
+                    <thead class="table-light">
+                        <tr>
+                            <th>#</th>
+                            <th>Product</th>
+                            <th>SKU</th>
+                            <th>Warehouse</th>
+                            <th>Available Quantity</th>
+                            <th>Minimum Stock</th>
+                            <th>Status</th>
+                            <th>Last Updated</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {% for stock in stocks %}
+                        <tr>
+                            <td>{{ forloop.counter }}</td>
+
+                            <td>
+                                <strong>{{ stock.product.name }}</strong>
+                            </td>
+
+                            <td>{{ stock.product.sku }}</td>
+
+                            <td>{{ stock.warehouse.name }}</td>
+
+                            <td>
+                                {{ stock.quantity }}
+                            </td>
+
+                            <td>
+                                {{ stock.product.minimum_stock }}
+                            </td>
+
+                            <td>
+                                {% if stock.stock_status == "Out of Stock" %}
+                                    <span class="badge bg-danger">Out of Stock</span>
+                                {% elif stock.stock_status == "Low Stock" %}
+                                    <span class="badge bg-warning text-dark">Low Stock</span>
+                                {% else %}
+                                    <span class="badge bg-success">In Stock</span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {{ stock.updated_at|date:"d M Y, H:i" }}
+                            </td>
+                        </tr>
+
+                        {% empty %}
+                        <tr>
+                            <td colspan="8" class="text-center py-4">
+                                No stock records found.
+                            </td>
+                        </tr>
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+            </div>
+
+            <p class="text-muted mb-0">
+                Total stock records: {{ stocks|length }}
+            </p>
+
+        </div>
+    </div>
+
+</div>
+{% endblock %}

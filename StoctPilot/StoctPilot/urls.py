@@ -33,6 +33,7 @@ urlpatterns = [
     # Business dashboard
     path('dashboard/', include('businesses.urls')),
     path("products/", include("products.urls")),
+    path("inventory/", include("inventory.urls")),
 
 ]
 

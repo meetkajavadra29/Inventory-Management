@@ -1,3 +1,306 @@
-from django.shortcuts import render
 
-# Create your views here.
+from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.db.models import F, Q, Case, When, Value,CharField
+from django.shortcuts import render, redirect, get_object_or_404
+from django.views.decorators.http import require_POST
+
+from core.permissions import get_user_business
+from .models import Warehouse,Stock,StockMovement
+from .forms import WarehouseForm, StockMovementForm
+from django.contrib import messages
+from django.db import transaction
+from django.core.exceptions import ValidationError
+
+
+
+@login_required
+def warehouse_list(request):
+    business = get_user_business(request.user)
+
+    warehouses = Warehouse.objects.filter(
+        business=business
+    )
+
+    # Search by warehouse name or location
+    search_query = request.GET.get("q", "").strip()[:100]
+
+    if search_query:
+        warehouses = warehouses.filter(
+            Q(name__icontains=search_query) |
+            Q(location__icontains=search_query)
+        )
+
+    # Active / inactive filter
+    status = request.GET.get("status", "").strip()
+
+    if status == "active":
+        warehouses = warehouses.filter(is_active=True)
+    elif status == "inactive":
+        warehouses = warehouses.filter(is_active=False)
+    else:
+        status = ""
+
+    warehouses = warehouses.order_by("name")
+
+    # Pagination
+    paginator = Paginator(warehouses, 10)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    query_params = request.GET.copy()
+    query_params.pop("page", None)
+
+    context = {
+        "warehouses": page_obj,
+        "page_obj": page_obj,
+        "search_query": search_query,
+        "selected_status": status,
+        "query_string": query_params.urlencode(),
+    }
+
+    return render(
+        request,
+        "inventory/warehouse_list.html",
+        context
+    )
+
+
+@login_required
+def warehouse_create(request):
+    business = get_user_business(request.user)
+
+    if request.method == "POST":
+        form = WarehouseForm(
+            request.POST,
+            business=business
+        )
+
+        if form.is_valid():
+            form.save()
+            return redirect("inventory:warehouse_list")
+
+    else:
+        form = WarehouseForm(business=business)
+
+    return render(
+        request,
+        "inventory/warehouse_form.html",
+        {
+            "form": form,
+            "title": "Add Warehouse",
+        }
+    )
+
+
+@login_required
+def warehouse_update(request, pk):
+    business = get_user_business(request.user)
+
+    warehouse = get_object_or_404(
+        Warehouse,
+        pk=pk,
+        business=business
+    )
+
+    if request.method == "POST":
+        form = WarehouseForm(
+            request.POST,
+            instance=warehouse,
+            business=business
+        )
+
+        if form.is_valid():
+            form.save()
+            return redirect("inventory:warehouse_list")
+
+    else:
+        form = WarehouseForm(
+            instance=warehouse,
+            business=business
+        )
+
+    return render(
+        request,
+        "inventory/warehouse_form.html",
+        {
+            "form": form,
+            "title": "Edit Warehouse",
+            "warehouse": warehouse,
+        }
+    )
+
+
+@login_required
+@require_POST
+def warehouse_toggle_status(request, pk):
+    business = get_user_business(request.user)
+
+    warehouse = get_object_or_404(
+        Warehouse,
+        pk=pk,
+        business=business
+    )
+
+    warehouse.is_active = not warehouse.is_active
+    warehouse.save(update_fields=["is_active"])
+
+    return redirect("inventory:warehouse_list")
+
+@login_required
+def stock_overview(request):
+    business = get_user_business(request.user)
+
+    stocks = Stock.objects.filter(
+        warehouse__business=business,
+        product__business=business,
+    ).select_related(
+        "warehouse",
+        "product",
+    )
+
+    # Search product name, SKU or barcode
+    search_query = request.GET.get("q", "").strip()[:100]
+
+    if search_query:
+        stocks = stocks.filter(
+            Q(product__name__icontains=search_query) |
+            Q(product__sku__icontains=search_query) |
+            Q(product__barcode__icontains=search_query)
+        )
+
+    # Filter by warehouse
+    warehouse_id = request.GET.get("warehouse", "").strip()
+
+    warehouses = Warehouse.objects.filter(
+        business=business
+    ).order_by("name")
+
+    if warehouse_id.isdigit():
+        stocks = stocks.filter(warehouse_id=int(warehouse_id))
+    else:
+        warehouse_id = ""
+
+    # Filter by stock status
+    status = request.GET.get("status", "").strip()
+
+    if status == "out":
+        stocks = stocks.filter(quantity=0)
+
+    elif status == "low":
+        stocks = stocks.filter(
+            quantity__gt=0,
+            quantity__lte=F("product__minimum_stock")
+        )
+
+    elif status == "in":
+        stocks = stocks.filter(
+            quantity__gt=F("product__minimum_stock")
+        )
+
+    else:
+        status = ""
+
+    # Calculate stock status for display
+    stocks = stocks.annotate(
+        stock_status=Case(
+            When(quantity=0, then=Value("Out of Stock")),
+            When(
+                quantity__lte=F("product__minimum_stock"),
+                then=Value("Low Stock")
+            ),
+            default=Value("In Stock"),
+            output_field=CharField(),
+        )
+    ).order_by("product__name", "warehouse__name")
+
+    context = {
+        "stocks": stocks,
+        "warehouses": warehouses,
+        "search_query": search_query,
+        "selected_warehouse": warehouse_id,
+        "selected_status": status,
+    }
+
+    return render(
+        request,
+        "inventory/stock_overview.html",
+        context
+    )
+
+@login_required
+def stock_movement_create(request):
+
+    business = get_user_business(request.user)
+
+    if request.method == "POST":
+        form = StockMovementForm(
+            request.POST,
+            business=business,
+        )
+
+        if form.is_valid():
+
+            product = form.cleaned_data["product"]
+            warehouse = form.cleaned_data["warehouse"]
+            movement_type = form.cleaned_data["movement_type"]
+            quantity = form.cleaned_data["quantity"]
+            notes = form.cleaned_data["notes"]
+
+            try:
+                with transaction.atomic():
+
+                    stock, created = Stock.objects.get_or_create(
+                        warehouse=warehouse,
+                        product=product,
+                        defaults={"quantity": 0},
+                    )
+
+                    stock = Stock.objects.select_for_update().get(pk=stock.pk)
+
+                    # Record quantity before movement
+                    stock_before = stock.quantity
+
+                    if movement_type == StockMovement.MovementType.IN:
+                        stock.quantity += quantity
+
+                    elif movement_type == StockMovement.MovementType.OUT:
+                        if stock.quantity < quantity:
+                            raise ValidationError(
+                                f"Insufficient stock. Available quantity: {stock.quantity}"
+                            )
+
+                        stock.quantity -= quantity
+
+                    # Record quantity after movement
+                    stock_after = stock.quantity
+
+                    stock.save(update_fields=["quantity", "updated_at"])
+
+                    movement = form.save(commit=False)
+                    movement.business = business
+                    movement.created_by = request.user
+                    movement.stock_before = stock_before
+                    movement.stock_after = stock_after
+                    movement.save()
+
+                messages.success(
+                    request,
+                    "Stock movement recorded successfully."
+                )
+
+                return redirect("inventory:stock_overview")
+
+            except ValidationError as error:
+                form.add_error(None, error)
+
+    else:
+        form = StockMovementForm(business=business)
+
+    return render(
+        request,
+        "inventory/stock_movement_form.html",
+        {
+            "form": form,
+            "title": "Stock In / Stock Out",
+        },
+    )
