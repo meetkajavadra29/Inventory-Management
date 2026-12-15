@@ -1,0 +1,65 @@
+
+<footer class="site-footer">
+    <div class="container">
+
+        <div class="row g-4">
+
+            <div class="col-lg-4">
+                <a href="{% url 'core:home' %}" class="brand-logo footer-brand">
+                    <i class="bi bi-box-seam-fill"></i>
+                    StockPilot
+                </a>
+
+                <p class="footer-description mt-3">
+                    Simplify your inventory, manage your business
+                    and make smarter decisions with StockPilot.
+                </p>
+            </div>
+
+            <div class="col-6 col-lg-2">
+                <h6>Company</h6>
+                <a href="{% url 'core:about' %}">About Us</a>
+                <a href="{% url 'core:features' %}">Features</a>
+                <a href="{% url 'core:pricing' %}">Pricing</a>
+                <a href="{% url 'core:contact' %}">Contact</a>
+            </div>
+
+            <div class="col-6 col-lg-2">
+                <h6>Resources</h6>
+                <a href="{% url 'core:faq' %}">FAQ</a>
+                <a href="#">Help Center</a>
+                <a href="#">Documentation</a>
+            </div>
+
+            <div class="col-6 col-lg-2">
+                <h6>Legal</h6>
+                <a href="{% url 'core:privacy' %}">Privacy Policy</a>
+                <a href="{% url 'core:terms' %}">Terms</a>
+            </div>
+            {% if not user.is_authenticated %}
+            <div class="col-6 col-lg-2">
+                <h6>Account</h6>
+                <a href="{% url 'accounts:login' %}">Login</a>
+                <a href="{% url 'accounts:register' %}">Register</a>
+            </div>
+            {% endif %}
+
+        </div>
+
+        <hr class="footer-divider">
+
+        <div class="d-flex flex-column flex-md-row
+                    justify-content-between gap-2">
+
+            <p class="mb-0">
+                © {% now "Y" %} StockPilot. All rights reserved.
+            </p>
+
+            <p class="mb-0">
+                Built for smarter business management.
+            </p>
+
+        </div>
+
+    </div>
+</footer>

@@ -1,0 +1,340 @@
+
+/* HERO */
+
+.hero-section {
+    padding: 95px 0 105px;
+    background:
+        radial-gradient(circle at 85% 20%,
+        rgba(112,94,230,.12), transparent 35%),
+        var(--body-bg);
+    overflow: hidden;
+}
+
+.hero-badge {
+    display: inline-block;
+    padding: 9px 15px;
+    border-radius: 30px;
+    background: rgba(98,84,231,.10);
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.hero-title {
+    font-size: clamp(40px, 5vw, 62px);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -2.5px;
+    color: var(--text-main);
+}
+
+.hero-title span {
+    color: var(--primary);
+    display: block;
+}
+
+.hero-description {
+    font-size: 16px;
+    line-height: 1.9;
+    color: var(--text-muted);
+    max-width: 540px;
+}
+
+.hero-trust {
+    color: var(--text-muted);
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.hero-trust i {
+    color: #20b981;
+}
+
+/* DASHBOARD PREVIEW */
+
+.hero-dashboard {
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 18px;
+    box-shadow: 0 30px 80px rgba(49,46,129,.13);
+    overflow: hidden;
+    transform: rotateY(-5deg);
+}
+
+.preview-topbar {
+    padding: 17px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-main);
+}
+
+.preview-topbar i {
+    color: var(--primary);
+}
+
+.preview-user {
+    font-size: 22px;
+}
+
+.preview-content {
+    padding: 22px;
+}
+
+.preview-content h6 {
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.preview-card {
+    background: var(--section-bg);
+    padding: 14px;
+    border-radius: 10px;
+    height: 100%;
+}
+
+.preview-card i {
+    display: block;
+    color: var(--primary);
+    font-size: 20px;
+    margin-bottom: 9px;
+}
+
+.preview-card small {
+    color: var(--text-muted);
+    font-size: 10px;
+}
+
+.preview-card h4 {
+    font-weight: 800;
+    font-size: 21px;
+    margin-top: 5px;
+    color: var(--text-main);
+}
+
+.preview-chart,
+.preview-activity {
+    padding: 17px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--card-bg);
+    color: var(--text-main);
+}
+
+.chart-bars {
+    height: 130px;
+    display: flex;
+    align-items: end;
+    gap: 8px;
+    padding-top: 20px;
+}
+
+.chart-bars span {
+    flex: 1;
+    background: linear-gradient(180deg, #9487ff, #6254e7);
+    border-radius: 4px 4px 0 0;
+    min-width: 5px;
+}
+
+.activity-line {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    border-top: 1px solid var(--border-color);
+    padding-top: 11px;
+    margin-top: 11px;
+    font-size: 11px;
+}
+
+.activity-line i {
+    color: var(--primary);
+}
+
+.activity-line small {
+    margin-left: auto;
+    color: var(--text-muted);
+}
+
+/* VALUE SECTION */
+
+.value-section {
+    background: var(--section-bg);
+    padding: 35px 0;
+    border-top: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.value-icon {
+    font-size: 28px;
+    color: var(--primary);
+    margin-bottom: 12px;
+}
+
+.value-section h5 {
+    color: var(--text-main);
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.value-section p {
+    color: var(--text-muted);
+    font-size: 12px;
+    margin: 0;
+}
+
+/* FEATURES */
+
+.feature-card {
+    height: 100%;
+    padding: 30px;
+    border: 1px solid var(--border-color);
+    background: var(--card-bg);
+    border-radius: 14px;
+    transition: .3s;
+}
+
+.feature-card:hover {
+    transform: translateY(-6px);
+    box-shadow: var(--shadow);
+    border-color: var(--primary);
+}
+
+.feature-icon {
+    width: 52px;
+    height: 52px;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    font-size: 23px;
+    margin-bottom: 20px;
+}
+
+.icon-blue { background: #e8edff; color: #425de7; }
+.icon-green { background: #e4f8ee; color: #159c61; }
+.icon-purple { background: #f0eaff; color: #8455d7; }
+.icon-orange { background: #fff0df; color: #e58a30; }
+.icon-pink { background: #ffeaf2; color: #d84c87; }
+.icon-cyan { background: #e1f8fc; color: #159bb0; }
+
+.feature-card h5 {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.feature-card p {
+    font-size: 13px;
+    line-height: 1.8;
+    color: var(--text-muted);
+    margin: 0;
+}
+
+/* HOW IT WORKS */
+
+.how-section {
+    background: var(--section-bg);
+}
+
+.step-card {
+    position: relative;
+    text-align: center;
+    padding: 35px 25px;
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 15px;
+    height: 100%;
+}
+
+.step-number {
+    position: absolute;
+    right: 20px;
+    top: 15px;
+    color: var(--primary);
+    font-weight: 800;
+    opacity: .5;
+}
+
+.step-icon {
+    display: block;
+    font-size: 38px;
+    color: var(--primary);
+    margin-bottom: 20px;
+}
+
+.step-card h5 {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.step-card p {
+    font-size: 13px;
+    line-height: 1.8;
+    color: var(--text-muted);
+    margin-bottom: 0;
+}
+
+/* CTA */
+
+.cta-section {
+    padding: 80px 15px;
+    background: linear-gradient(120deg, #5546d8, #8271f5);
+    color: #fff;
+}
+
+.cta-section h2 {
+    font-size: clamp(28px, 4vw, 40px);
+    font-weight: 800;
+}
+
+.cta-section p {
+    color: rgba(255,255,255,.85);
+    margin: 17px 0 28px;
+}
+
+.cta-button {
+    border-radius: 10px;
+    padding: 13px 25px;
+    color: #5546d8;
+    font-weight: 700;
+}
+
+.cta-button:hover {
+    color: #4032b5;
+}
+
+@media (max-width: 991px) {
+    .hero-section {
+        padding: 65px 0;
+    }
+
+    .hero-dashboard {
+        transform: none;
+    }
+}
+
+@media (max-width: 575px) {
+    .hero-title {
+        letter-spacing: -1.5px;
+    }
+
+    .hero-trust {
+        font-size: 10px;
+    }
+
+    .preview-content {
+        padding: 13px;
+    }
+
+    .preview-card {
+        padding: 10px;
+    }
+
+    .preview-card h4 {
+        font-size: 17px;
+    }
+}

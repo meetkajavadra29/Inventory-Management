@@ -1,0 +1,23 @@
+
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container py-5 text-center">
+    <div class="card shadow-sm mx-auto p-4" style="max-width: 550px;">
+        <i class="bi bi-envelope-check display-1 text-primary"></i>
+
+        <h2 class="mt-3">Check Your Email</h2>
+
+        <p class="text-muted">
+            Your StockPilot account has been created.
+            Please check your email and click the verification link
+            to activate your account.
+        </p>
+
+        <a href="{% url 'accounts:login' %}"
+           class="btn btn-primary">
+            Go to Login
+        </a>
+    </div>
+</div>
+{% endblock %}

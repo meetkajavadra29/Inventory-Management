@@ -1,0 +1,185 @@
+import logging
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth import get_user_model, logout
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.tokens import default_token_generator
+from django.core.mail import send_mail
+from django.db import transaction
+from django.shortcuts import render, redirect
+from django.template.loader import render_to_string
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
+from django.views.decorators.http import require_POST
+from django.contrib.auth.views import LoginView
+from django.db.models import Sum
+from django.utils import timezone
+from datetime import timedelta
+from axes.models import AccessAttempt
+from businesses.models import Business
+from .forms import RegistrationForm
+from .forms import VerifiedEmailAuthenticationForm
+
+
+class SecureLoginView(LoginView):
+    template_name = 'accounts/login.html'
+    authentication_form = VerifiedEmailAuthenticationForm
+    redirect_authenticated_user = True
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+
+        if self.request.method != 'POST':
+            return context
+
+        if not context.get('form').errors:
+            return context
+
+        username = self.request.POST.get('username', '').strip()
+
+        user_exists = User.objects.filter(
+            username__iexact=username
+        ).exists()
+
+        context['user_exists'] = user_exists
+
+        if user_exists:
+            attempt = AccessAttempt.objects.filter(
+                username=username,
+                ip_address=self.request.META.get('REMOTE_ADDR')
+            ).order_by('-attempt_time').first()
+
+            if attempt:
+                context['attempts_remaining'] = max(
+                    settings.AXES_FAILURE_LIMIT -
+                    attempt.failures_since_start,
+                    0
+                )
+
+        return context
+
+logger = logging.getLogger(__name__)
+User = get_user_model()
+
+
+def register(request):
+
+    if request.user.is_authenticated:
+        return redirect('core:home')
+
+    if request.method == 'POST':
+        form = RegistrationForm(request.POST)
+
+        if form.is_valid():
+            data = form.cleaned_data
+
+            try:
+                with transaction.atomic():
+
+                    business = Business.objects.create(
+                        name=data['business_name'],
+                        email=data['business_email'],
+                        phone=data['business_phone'],
+                        address=data['address'],
+                        gst_number=data.get('gst_number') or ''
+                    )
+
+                    user = User.objects.create_user(
+                        username=data['username'],
+                        email=data['email'],
+                        password=data['password1'],
+                        first_name=data['first_name'],
+                        last_name=data['last_name'],
+                        phone=data['phone'],
+                        business=business,
+                        role=User.Role.ADMIN,
+                        is_active=False,
+                        email_verified=False,
+                        is_staff=False
+                    )
+
+                # Create verification link
+                uid = urlsafe_base64_encode(force_bytes(user.pk))
+
+                token = default_token_generator.make_token(user)
+
+                verification_url = request.build_absolute_uri(
+                    f'/accounts/verify-email/{uid}/{token}/'
+                )
+
+                email_body = render_to_string(
+                    'accounts/email_verification.txt',
+                    {
+                        'user': user,
+                        'verification_url': verification_url,
+                    }
+                )
+
+                send_mail(
+                    subject='Verify your StockPilot email address',
+                    message=email_body,
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    recipient_list=[user.email],
+                    fail_silently=False,
+                )
+
+                messages.success(
+                    request,
+                    'Registration successful! Check your email for the verification link.'
+                )
+
+                return redirect('accounts:verification_sent')
+
+            except Exception:
+                logger.exception('StockPilot registration failed.')
+
+                messages.error(
+                    request,
+                    'We could not complete registration. Please try again.'
+                )
+
+    else:
+        form = RegistrationForm()
+
+    return render(request, 'accounts/register.html', {'form': form})
+
+
+def verification_sent(request):
+    return render(request, 'accounts/verification_sent.html')
+
+
+def verify_email(request, uidb64, token):
+
+    try:
+        uid = force_str(urlsafe_base64_decode(uidb64))
+        user = User.objects.get(pk=uid)
+
+    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+        user = None
+
+    if user is not None and default_token_generator.check_token(user, token):
+
+        if not user.email_verified:
+            user.email_verified = True
+            user.is_active = True
+            user.save(update_fields=['email_verified', 'is_active'])
+
+        messages.success(
+            request,
+            'Your email has been verified. You can now log in.'
+        )
+
+        return redirect('accounts:login')
+
+    return render(request, 'accounts/verification_invalid.html')
+
+
+@login_required
+def profile(request):
+    return render(request, 'accounts/profile.html')
+
+
+@require_POST
+def logout_view(request):
+    logout(request)
+    return redirect('core:home')

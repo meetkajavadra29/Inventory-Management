@@ -1,0 +1,352 @@
+
+{% extends 'base.html' %}
+
+{% load static %}
+
+{% block title %}Create Account | StockPilot{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/auth.css' %}">
+{% endblock %}
+
+{% block content %}
+
+<section class="auth-section">
+
+    <div class="container">
+
+        <div class="auth-wrapper">
+
+            <!-- LEFT SIDE -->
+            <div class="auth-info">
+
+                <a href="{% url 'core:home' %}" class="auth-logo">
+                    <i class="bi bi-box-seam-fill"></i>
+                    StockPilot
+                </a>
+
+                <div class="auth-info-content">
+
+                    <span class="auth-label">
+                        BUSINESS MANAGEMENT PLATFORM
+                    </span>
+
+                    <h1>
+                        Take Control of Your Business.
+                    </h1>
+
+                    <p>
+                        Manage your inventory, products, suppliers,
+                        purchases and sales from one powerful platform.
+                    </p>
+
+                    <div class="auth-benefit">
+                        <i class="bi bi-check-circle-fill"></i>
+                        Complete inventory management
+                    </div>
+
+                    <div class="auth-benefit">
+                        <i class="bi bi-check-circle-fill"></i>
+                        Smart business reports
+                    </div>
+
+                    <div class="auth-benefit">
+                        <i class="bi bi-check-circle-fill"></i>
+                        Manage your business team
+                    </div>
+
+                </div>
+
+                <p class="auth-copyright">
+                    © {% now "Y" %} StockPilot
+                </p>
+
+            </div>
+
+
+            <!-- RIGHT SIDE -->
+            <div class="auth-form-container">
+
+                <div class="auth-heading">
+
+                    <h2>Create Your Account</h2>
+
+                    <p>
+                        Register your business and get started
+                        with StockPilot.
+                    </p>
+
+                </div>
+
+
+                <form method="POST"
+                      action="{% url 'accounts:register' %}"
+                      id="registerForm">
+
+                    {% csrf_token %}
+
+                    {% if form.non_field_errors %}
+                        <div class="alert alert-danger">
+                            {{ form.non_field_errors }}
+                        </div>
+                    {% endif %}
+
+
+                    <!-- BUSINESS DETAILS -->
+                    <div class="form-section-heading">
+                        <i class="bi bi-building"></i>
+                        Business Information
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="{{ form.business_name.id_for_label }}">
+                            Business Name *
+                        </label>
+
+                        {{ form.business_name }}
+
+                        {% for error in form.business_name.errors %}
+                            <div class="field-error">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+
+                    <div class="row">
+
+                        <div class="col-md-6 mb-3">
+                            <label for="{{ form.business_email.id_for_label }}">
+                                Business Email *
+                            </label>
+
+                            {{ form.business_email }}
+
+                            {% for error in form.business_email.errors %}
+                                <div class="field-error">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label for="{{ form.business_phone.id_for_label }}">
+                                Business Phone *
+                            </label>
+
+                            {{ form.business_phone }}
+
+                            {% for error in form.business_phone.errors %}
+                                <div class="field-error">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                    </div>
+
+
+                    <div class="mb-3">
+                        <label for="{{ form.address.id_for_label }}">
+                            Business Address *
+                        </label>
+
+                        {{ form.address }}
+
+                        {% for error in form.address.errors %}
+                            <div class="field-error">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+
+                    <div class="mb-4">
+                        <label for="{{ form.gst_number.id_for_label }}">
+                            GST Number (Optional)
+                        </label>
+
+                        {{ form.gst_number }}
+
+                        {% for error in form.gst_number.errors %}
+                            <div class="field-error">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+
+                    <!-- USER DETAILS -->
+                    <div class="form-section-heading">
+                        <i class="bi bi-person"></i>
+                        Account Information
+                    </div>
+
+
+                    <div class="row">
+
+                        <div class="col-md-6 mb-3">
+                            <label for="{{ form.first_name.id_for_label }}">
+                                First Name *
+                            </label>
+
+                            {{ form.first_name }}
+
+                            {% for error in form.first_name.errors %}
+                                <div class="field-error">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label for="{{ form.last_name.id_for_label }}">
+                                Last Name *
+                            </label>
+
+                            {{ form.last_name }}
+
+                            {% for error in form.last_name.errors %}
+                                <div class="field-error">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                    </div>
+
+
+                    <div class="mb-3">
+                        <label for="{{ form.username.id_for_label }}">
+                            Username *
+                        </label>
+
+                        {{ form.username }}
+
+                        {% for error in form.username.errors %}
+                            <div class="field-error">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+
+                    <div class="row">
+
+                        <div class="col-md-6 mb-3">
+                            <label for="{{ form.email.id_for_label }}">
+                                Personal Email *
+                            </label>
+
+                            {{ form.email }}
+
+                            {% for error in form.email.errors %}
+                                <div class="field-error">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label for="{{ form.phone.id_for_label }}">
+                                Phone Number *
+                            </label>
+
+                            {{ form.phone }}
+
+                            {% for error in form.phone.errors %}
+                                <div class="field-error">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                    </div>
+
+
+                    <!-- PASSWORD -->
+                    <div class="form-section-heading">
+                        <i class="bi bi-shield-lock"></i>
+                        Security Information
+                    </div>
+
+
+                    <div class="mb-3 password-field">
+                        <label for="{{ form.password1.id_for_label }}">
+                            Password *
+                        </label>
+
+                        <div class="password-wrapper">
+                            {{ form.password1 }}
+
+                            <button type="button"
+                                    class="password-toggle"
+                                    data-target="id_password1"
+                                    aria-label="Show password">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+
+                        {% for error in form.password1.errors %}
+                            <div class="field-error">{{ error }}</div>
+                        {% endfor %}
+
+                        <small class="form-hint">
+                            Use at least 8 characters and avoid common passwords.
+                        </small>
+                    </div>
+
+
+                    <div class="mb-3 password-field">
+                        <label for="{{ form.password2.id_for_label }}">
+                            Confirm Password *
+                        </label>
+
+                        <div class="password-wrapper">
+                            {{ form.password2 }}
+
+                            <button type="button"
+                                    class="password-toggle"
+                                    data-target="id_password2"
+                                    aria-label="Show password">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+
+                        {% for error in form.password2.errors %}
+                            <div class="field-error">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+
+                    <!-- TERMS -->
+                    <div class="form-check mb-3">
+                        {{ form.accepted_terms }}
+                    
+                        <label class="form-check-label"
+                               for="{{ form.accepted_terms.id_for_label }}">
+                            I agree to the
+                            <a href="{% url 'core:terms' %}">Terms and Conditions</a>
+                            and
+                            <a href="{% url 'core:privacy' %}">Privacy Policy</a>.
+                        </label>
+                    
+                        {% for error in form.accepted_terms.errors %}
+                            <div class="field-error">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <button type="submit"
+                            class="btn btn-primary-custom w-100 register-btn"
+                            id="registerButton">
+
+                        Create Business Account
+
+                        <i class="bi bi-arrow-right ms-2"></i>
+
+                    </button>
+
+                </form>
+
+
+                <div class="auth-bottom">
+                    Already have an account?
+
+                    <a href="/accounts/login/">
+                        Login
+                    </a>
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/register.js' %}"></script>
+{% endblock %}

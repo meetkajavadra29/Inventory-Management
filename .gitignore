@@ -1,0 +1,29 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Python environments
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Django database
+db.sqlite3
+db.sqlite3-journal
+
+# Uploaded files
+media/
+
+# Editor and operating system
+.DS_Store
+.vscode/
+
+# Testing
+.coverage
+htmlcov/
+.pytest_cache/

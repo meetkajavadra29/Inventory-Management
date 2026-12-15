@@ -1,0 +1,71 @@
+
+{% extends 'base.html' %}
+
+{% block content %}
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-5">
+
+            <div class="card shadow-sm border-0">
+                <div class="card-body p-4 text-center">
+
+                    <h2 class="text-danger mb-3">
+                        Account Temporarily Locked
+                    </h2>
+
+                    <p class="text-muted">
+                        Too many unsuccessful login attempts.
+                        Login is temporarily blocked for security.
+                    </p>
+
+                    <p>
+                        Maximum attempts:
+                        <strong>{{ failure_limit }}</strong>
+                    </p>
+
+                    <p class="mb-2">Time remaining:</p>
+
+                    <h3 id="countdown" class="mb-4">
+                        Calculating...
+                    </h3>
+
+                    <a href="{% url 'accounts:login' %}"
+                       class="btn btn-primary w-100">
+                        Return to Login
+                    </a>
+
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<script>
+const unlockTime = new Date(
+    "{{ unlock_at|date:'c' }}"
+).getTime();
+
+function updateCountdown() {
+    const remaining = unlockTime - Date.now();
+    const display = document.getElementById('countdown');
+
+    if (remaining <= 0) {
+        display.textContent = "You can try again now.";
+        return;
+    }
+
+    const hours = Math.floor(remaining / 3600000);
+    const minutes = Math.floor((remaining % 3600000) / 60000);
+    const seconds = Math.floor((remaining % 60000) / 1000);
+
+    display.textContent =
+        hours + "h " + minutes + "m " + seconds + "s";
+}
+
+updateCountdown();
+setInterval(updateCountdown, 1000);
+</script>
+
+{% endblock %}

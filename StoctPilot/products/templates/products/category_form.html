@@ -1,0 +1,26 @@
+
+{% extends "base.html" %}
+
+{% block title %}Add Category | StockPilot{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <h2>{{ title }}</h2>
+
+    <div class="card mt-3">
+        <div class="card-body">
+            <form method="POST">
+                {% csrf_token %}
+                {{ form.as_p }}
+
+                <button type="submit" class="btn btn-primary">
+                    Save Category
+                </button>
+
+                <a href="{% url 'products:category_list' %}"
+                   class="btn btn-secondary">Cancel</a>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

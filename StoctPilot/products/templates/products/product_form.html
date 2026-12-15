@@ -1,0 +1,380 @@
+
+{% extends "base.html" %}
+
+{% block title %}{{ title }} | StockPilot{% endblock %}
+
+{% block content %}
+
+<div class="container py-4">
+
+    <!-- PAGE HEADER -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">{{ title }}</h2>
+            <p class="text-muted mb-0">
+                Add and manage your inventory products.
+            </p>
+        </div>
+
+        <a href="{% url 'products:product_list' %}"
+           class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> Back to Products
+        </a>
+    </div>
+
+    <!-- CATEGORY MANAGEMENT -->
+    <div class="card shadow-sm border-0 rounded-4 mb-4">
+        <div class="card-body p-4">
+            <h5 class="fw-bold mb-3">Category Management</h5>
+
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{% url 'products:category_list' %}"
+                   class="btn btn-outline-primary">
+                    <i class="bi bi-folder"></i> Manage Categories
+                </a>
+
+                <a href="{% url 'products:subcategory_list' %}"
+                   class="btn btn-outline-success">
+                    <i class="bi bi-folder2-open"></i> Manage Subcategories
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- PRODUCT FORM -->
+    <div class="card shadow-sm border-0 rounded-4">
+        <div class="card-header bg-white border-bottom p-4">
+            <h5 class="fw-bold mb-1">Product Information</h5>
+            <p class="text-muted small mb-0">
+                Fields marked with * are required.
+            </p>
+        </div>
+
+        <div class="card-body p-4">
+
+            <form method="POST"
+                  enctype="multipart/form-data"
+                  novalidate>
+
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger">
+                        {{ form.non_field_errors }}
+                    </div>
+                {% endif %}
+
+                
+<!-- IMAGE UPLOAD -->
+<div class="mb-4">
+    <h6 class="fw-bold mb-3">
+        <i class="bi bi-image text-primary"></i>
+        Product Image
+    </h6>
+
+    <div class="row g-4 align-items-center">
+
+        <div class="col-md-4 col-lg-3">
+            <div class="border rounded-4 bg-light d-flex align-items-center justify-content-center overflow-hidden"
+                 style="height: 190px;">
+
+                {% if product and product.image %}
+                    <img
+                        id="imagePreview"
+                        src="{{ product.image.url }}"
+                        alt="Product preview"
+                        class="img-fluid"
+                        style="max-height: 180px; max-width: 100%; object-fit: contain;"
+                    >
+                {% else %}
+                    <img
+                        id="imagePreview"
+                        src=""
+                        alt="Product preview"
+                        class="img-fluid"
+                        style="display: none; max-height: 180px; max-width: 100%; object-fit: contain;"
+                    >
+                {% endif %}
+
+                <div id="imagePlaceholder"
+                     class="text-center text-secondary"
+                     {% if product and product.image %}style="display: none;"{% endif %}>
+
+                    <i class="bi bi-cloud-arrow-up display-4"></i>
+                    <p class="small mb-0 mt-2">Image Preview</p>
+
+                </div>
+
+            </div>
+        </div>
+
+        <div class="col-md-8 col-lg-9">
+
+            <label class="form-label fw-semibold"
+                   for="{{ form.image.id_for_label }}">
+                Upload Product Image
+            </label>
+
+            {{ form.image }}
+
+            {% if form.image.errors %}
+                <div class="text-danger small mt-2">
+                    {{ form.image.errors }}
+                </div>
+            {% endif %}
+
+            <div class="form-text mt-2">
+                Select an image to preview it before saving.
+            </div>
+
+            {% if product and product.image %}
+                <p class="small text-success mt-2 mb-0">
+                    <i class="bi bi-check-circle"></i>
+                    Current product image is available.
+                </p>
+            {% endif %}
+
+        </div>
+
+    </div>
+</div>
+
+
+                <!-- OTHER PRODUCT FIELDS -->
+                <h6 class="fw-bold mb-3">
+                    <i class="bi bi-card-list text-primary"></i>
+                    General Information
+                </h6>
+
+                <div class="row g-3">
+
+                    {% for field in form %}
+
+                        {% if field.name != "image" %}
+
+                            <div class="col-md-6">
+
+                                <label class="form-label fw-semibold"
+                                       for="{{ field.id_for_label }}">
+
+                                    {{ field.label }}
+
+                                    {% if field.field.required %}
+                                        <span class="text-danger">*</span>
+                                    {% endif %}
+
+                                </label>
+
+                                {{ field }}
+
+                                {% if field.help_text %}
+                                    <div class="form-text">
+                                        {{ field.help_text }}
+                                    </div>
+                                {% endif %}
+
+                                {% if field.errors %}
+                                    <div class="text-danger small mt-1">
+                                        {{ field.errors }}
+                                    </div>
+                                {% endif %}
+
+                            </div>
+
+                        {% endif %}
+
+                    {% endfor %}
+
+                </div>
+
+                <hr class="my-4">
+
+                <!-- FORM ACTIONS -->
+                <div class="d-flex flex-wrap gap-2">
+
+                    <button type="submit" class="btn btn-primary px-4">
+                        <i class="bi bi-check-circle"></i>
+                        Save Product
+                    </button>
+
+                    <a href="{% url 'products:product_list' %}"
+                       class="btn btn-outline-secondary px-4">
+                        Cancel
+                    </a>
+
+                </div>
+
+            </form>
+
+        </div>
+    </div>
+
+</div>
+
+
+<!-- JAVASCRIPT -->
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    // --------------------------------
+    // IMAGE PREVIEW
+    // --------------------------------
+
+    const imageInput = document.getElementById("id_image");
+    const imagePreview = document.getElementById("imagePreview");
+    const imagePlaceholder = document.getElementById("imagePlaceholder");
+
+    if (imageInput) {
+
+        imageInput.classList.add("form-control");
+        imageInput.setAttribute("accept", "image/*");
+
+        imageInput.addEventListener("change", function () {
+
+            const file = this.files[0];
+
+            if (!file) {
+                return;
+            }
+
+            if (!file.type.startsWith("image/")) {
+                alert("Please select a valid image file.");
+                this.value = "";
+                return;
+            }
+
+            const imageURL = URL.createObjectURL(file);
+
+            imagePreview.src = imageURL;
+            imagePreview.style.display = "block";
+
+            imagePlaceholder.style.display = "none";
+
+        });
+
+    }
+
+
+    // --------------------------------
+    // CATEGORY / SUBCATEGORY
+    // --------------------------------
+
+    const category = document.getElementById("id_category");
+    const subcategory = document.getElementById("id_subcategory");
+
+    const optionsUrl = "{% url 'products:subcategory_options' %}";
+
+    if (!category || !subcategory) {
+        return;
+    }
+
+    async function loadSubcategories(categoryId, selectedId = "") {
+
+        subcategory.innerHTML =
+            '<option value="">Select Subcategory (Optional)</option>';
+
+        subcategory.disabled = true;
+
+        if (!categoryId) {
+            return;
+        }
+
+        try {
+
+            const url = new URL(optionsUrl, window.location.origin);
+
+            url.searchParams.set("category_id", categoryId);
+
+            const response = await fetch(url, {
+                method: "GET",
+                headers: {
+                    "X-Requested-With": "XMLHttpRequest"
+                }
+            });
+
+            if (!response.ok) {
+                throw new Error("Could not load subcategories.");
+            }
+
+            const data = await response.json();
+
+            data.subcategories.forEach(function (item) {
+
+                const option = document.createElement("option");
+
+                option.value = item.id;
+                option.textContent = item.name;
+
+                subcategory.appendChild(option);
+
+            });
+
+            if (selectedId) {
+
+                const exists = Array.from(subcategory.options).some(
+                    option => option.value === String(selectedId)
+                );
+
+                if (exists) {
+                    subcategory.value = selectedId;
+                }
+
+            }
+
+            subcategory.disabled = false;
+
+        } catch (error) {
+
+            console.error(error);
+
+            subcategory.innerHTML =
+                '<option value="">Unable to load subcategories</option>';
+
+            subcategory.disabled = true;
+
+        }
+
+    }
+
+    category.addEventListener("change", function () {
+        loadSubcategories(this.value);
+    });
+
+    const initialCategory = category.value;
+    const initialSubcategory = subcategory.value;
+
+    if (initialCategory) {
+        loadSubcategories(initialCategory, initialSubcategory);
+    } else {
+        subcategory.disabled = true;
+    }
+
+
+    // --------------------------------
+    // BOOTSTRAP FIELD STYLING
+    // --------------------------------
+
+    document.querySelectorAll(
+        "input, select, textarea"
+    ).forEach(function (field) {
+
+        if (
+            field.type !== "checkbox" &&
+            field.type !== "file" &&
+            field.type !== "hidden"
+        ) {
+
+            field.classList.add(
+                field.tagName === "SELECT"
+                    ? "form-select"
+                    : "form-control"
+            );
+
+        }
+
+    });
+
+});
+</script>
+
+{% endblock %}
