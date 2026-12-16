@@ -7,11 +7,10 @@ from django.views.decorators.http import require_POST
 
 from core.permissions import get_user_business
 from .models import Warehouse,Stock,StockMovement
-from .forms import WarehouseForm, StockMovementForm
+from .forms import WarehouseForm, StockMovementForm,StockAdjustmentForm
 from django.contrib import messages
 from django.db import transaction
 from django.core.exceptions import ValidationError
-
 
 
 @login_required
@@ -382,4 +381,93 @@ def stock_movement_history(request):
         request,
         "inventory/stock_movement_history.html",
         context,
+    )
+
+
+@login_required
+def stock_adjustment_create(request):
+
+    business = get_user_business(request.user)
+
+    if request.method == "POST":
+        form = StockAdjustmentForm(
+            request.POST,
+            business=business,
+        )
+
+        if form.is_valid():
+
+            product = form.cleaned_data["product"]
+            warehouse = form.cleaned_data["warehouse"]
+            actual_quantity = form.cleaned_data["actual_quantity"]
+            reason = form.cleaned_data["reason"].strip()
+
+            try:
+                with transaction.atomic():
+
+                    stock, created = Stock.objects.get_or_create(
+                        warehouse=warehouse,
+                        product=product,
+                        defaults={"quantity": 0},
+                    )
+
+                    stock = Stock.objects.select_for_update().get(
+                        pk=stock.pk
+                    )
+
+                    stock_before = stock.quantity
+
+                    difference = actual_quantity - stock_before
+
+                    if difference == 0:
+                        form.add_error(
+                            "actual_quantity",
+                            "Physical quantity matches system stock. No adjustment is needed."
+                        )
+                        raise ValidationError("No adjustment required.")
+
+                    if difference > 0:
+                        movement_type = StockMovement.MovementType.ADJUSTMENT_IN
+                    else:
+                        movement_type = StockMovement.MovementType.ADJUSTMENT_OUT
+
+                    stock.quantity = actual_quantity
+                    stock_after = stock.quantity
+
+                    stock.save(update_fields=["quantity", "updated_at"])
+
+                    StockMovement.objects.create(
+                        business=business,
+                        warehouse=warehouse,
+                        product=product,
+                        movement_type=movement_type,
+                        quantity=abs(difference),
+                        stock_before=stock_before,
+                        stock_after=stock_after,
+                        reference_type=StockMovement.ReferenceType.ADJUSTMENT,
+                        notes=reason,
+                        created_by=request.user,
+                    )
+
+                messages.success(
+                    request,
+                    f"Stock adjusted successfully. New quantity: {stock_after}"
+                )
+
+                return redirect("inventory:stock_overview")
+
+            except ValidationError as error:
+                if not form.errors:
+                    form.add_error(None, error)
+
+    else:
+        form = StockAdjustmentForm(business=business)
+
+    return render(
+        request,
+        "inventory/stock_adjustment_form.html",
+        {
+            "form": form,
+            "title": "Stock Adjustment",
+        },
     )

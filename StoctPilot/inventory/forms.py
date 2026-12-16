@@ -156,3 +156,80 @@ class StockMovementForm(forms.ModelForm):
             raise forms.ValidationError("Invalid warehouse.")
 
         return cleaned_data
+
+class StockAdjustmentForm(forms.Form):
+
+    product = forms.ModelChoiceField(
+        queryset=Product.objects.none(),
+        widget=forms.Select(attrs={
+            "class": "form-select js-product-search",
+            "data-ajax-url": "/products/ajax/product-search/",
+            "data-placeholder": "Search by product name, SKU or barcode",
+        }),
+    )
+
+    warehouse = forms.ModelChoiceField(
+        queryset=Warehouse.objects.none(),
+        widget=forms.Select(attrs={
+            "class": "form-select",
+        }),
+    )
+
+    actual_quantity = forms.IntegerField(
+        min_value=0,
+        widget=forms.NumberInput(attrs={
+            "class": "form-control",
+            "min": "0",
+            "placeholder": "Enter actual physical quantity",
+        }),
+    )
+
+    reason = forms.CharField(
+        widget=forms.Textarea(attrs={
+            "class": "form-control",
+            "rows": 3,
+            "placeholder": "Explain why stock needs adjustment",
+        }),
+    )
+
+    def __init__(self, *args, business=None, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        if business is None:
+            raise ValueError("Business is required.")
+
+        self.business = business
+
+        if self.is_bound:
+            selected_product_id = self.data.get(
+                self.add_prefix("product")
+            )
+
+            self.fields["product"].queryset = Product.objects.filter(
+                business=business,
+                is_active=True,
+                pk=selected_product_id,
+            )
+
+        self.fields["warehouse"].queryset = Warehouse.objects.filter(
+            business=business,
+            is_active=True,
+        ).order_by("name")
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        product = cleaned_data.get("product")
+        warehouse = cleaned_data.get("warehouse")
+        reason = cleaned_data.get("reason")
+
+        if product and product.business_id != self.business.id:
+            raise forms.ValidationError("Invalid product.")
+
+        if warehouse and warehouse.business_id != self.business.id:
+            raise forms.ValidationError("Invalid warehouse.")
+
+        if reason and not reason.strip():
+            self.add_error("reason", "Please enter an adjustment reason.")
+
+        return cleaned_data

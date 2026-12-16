@@ -1,0 +1,124 @@
+
+{% extends "base.html" %}
+
+{% block title %}Stock Adjustment | StockPilot{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+
+            <div class="mb-4">
+                <h2>Stock Adjustment</h2>
+                <p class="text-muted">
+                    Correct inventory using the actual physical stock count.
+                </p>
+            </div>
+
+            <div class="card shadow-sm">
+                <div class="card-body p-4">
+
+                    <form method="POST">
+                        {% csrf_token %}
+
+                        {% if form.non_field_errors %}
+                            <div class="alert alert-danger">
+                                {{ form.non_field_errors }}
+                            </div>
+                        {% endif %}
+
+                        <div class="mb-3">
+                            <label class="form-label">Product</label>
+                            {{ form.product }}
+                            {% for error in form.product.errors %}
+                                <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Warehouse</label>
+                            {{ form.warehouse }}
+                            {% for error in form.warehouse.errors %}
+                                <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Actual Physical Quantity</label>
+                            {{ form.actual_quantity }}
+                            <small class="text-muted">
+                                Enter the quantity you physically counted.
+                            </small>
+                            {% for error in form.actual_quantity.errors %}
+                                <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Adjustment Reason</label>
+                            {{ form.reason }}
+                            {% for error in form.reason.errors %}
+                                <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="d-flex justify-content-between mt-4">
+                            <a href="{% url 'inventory:stock_overview' %}"
+                               class="btn btn-outline-secondary">
+                                Cancel
+                            </a>
+
+                            <button type="submit" class="btn btn-primary">
+                                Save Adjustment
+                            </button>
+                        </div>
+
+                    </form>
+
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+</div>
+
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
+
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    $(".js-product-search").select2({
+        width: "100%",
+        placeholder: "Search by product name, SKU or barcode",
+        allowClear: true,
+        minimumInputLength: 2,
+
+        ajax: {
+            url: $(".js-product-search").data("ajax-url"),
+            dataType: "json",
+            delay: 300,
+
+            data: function (params) {
+                return {
+                    q: params.term,
+                    page: params.page || 1
+                };
+            },
+
+            processResults: function (data) {
+                return data;
+            },
+
+            cache: true
+        }
+    });
+
+});
+</script>
+
+{% endblock %}

@@ -32,4 +32,9 @@ path(
     views.stock_movement_history,
     name="stock_movement_history",
 ),
+path(
+    "stock-adjustment/",
+    views.stock_adjustment_create,
+    name="stock_adjustment_create",
+),
 ]
