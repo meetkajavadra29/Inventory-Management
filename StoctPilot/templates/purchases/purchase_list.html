@@ -1,0 +1,175 @@
+
+{% extends "base.html" %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Purchase Management</h2>
+
+        <a href="{% url 'purchase_create' %}" class="btn btn-primary">
+            + Create Purchase
+        </a>
+    </div>
+
+    <!-- Search and Filter -->
+    <form method="GET" class="row g-2 mb-4">
+
+        <div class="col-md-5">
+            <input
+                type="text"
+                name="q"
+                class="form-control"
+                placeholder="Search purchase number or supplier..."
+                value="{{ search_query }}"
+            >
+        </div>
+
+        <div class="col-md-3">
+            <select name="status" class="form-select">
+                <option value="">All Statuses</option>
+
+                {% for value, label in status_choices %}
+                    <option value="{{ value }}"
+                        {% if selected_status == value %}selected{% endif %}>
+                        {{ label }}
+                    </option>
+                {% endfor %}
+
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-dark w-100">
+                Search
+            </button>
+        </div>
+
+        <div class="col-md-2">
+            <a href="{% url 'purchase_list' %}" class="btn btn-secondary w-100">
+                Reset
+            </a>
+        </div>
+
+    </form>
+
+    <!-- Purchase Table -->
+    <div class="card shadow-sm">
+        <div class="card-body">
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+
+                    <thead class="table-light">
+                        <tr>
+                            <th>#</th>
+                            <th>Purchase Number</th>
+                            <th>Supplier</th>
+                            <th>Warehouse</th>
+                            <th>Purchase Date</th>
+                            <th>Total Amount</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {% for purchase in purchases %}
+                        <tr>
+
+                            <td>
+                                {{ forloop.counter0|add:page_obj.start_index }}
+                            </td>
+
+                            <td>
+                                <strong>{{ purchase.purchase_number }}</strong>
+                            </td>
+
+                            <td>{{ purchase.supplier.name }}</td>
+
+                            <td>{{ purchase.warehouse.name }}</td>
+
+                            <td>
+                                {{ purchase.purchase_date|date:"d M Y, h:i A" }}
+                            </td>
+
+                            <td>
+                                ₹{{ purchase.total_amount|floatformat:2 }}
+                            </td>
+
+                            <td>
+                                {% if purchase.status == "RECEIVED" %}
+                                    <span class="badge bg-success">Received</span>
+                                {% elif purchase.status == "PARTIALLY_RECEIVED" %}
+                                    <span class="badge bg-warning text-dark">Partially Received</span>
+                                {% elif purchase.status == "CANCELLED" %}
+                                    <span class="badge bg-danger">Cancelled</span>
+                                {% elif purchase.status == "ORDERED" %}
+                                    <span class="badge bg-primary">Ordered</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">Draft</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <a href="{% url 'purchase_detail' purchase.id %}"
+                                   class="btn btn-sm btn-info text-white">
+                                    View
+                                </a>
+                            </td>
+
+                        </tr>
+
+                        {% empty %}
+                        <tr>
+                            <td colspan="8" class="text-center py-4">
+                                No purchase orders found.
+                            </td>
+                        </tr>
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+            </div>
+
+            <!-- Pagination -->
+            {% if page_obj.has_other_pages %}
+            <nav>
+                <ul class="pagination justify-content-center">
+
+                    {% if page_obj.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link"
+                           href="?q={{ search_query|urlencode }}&status={{ selected_status }}&page={{ page_obj.previous_page_number }}">
+                            Previous
+                        </a>
+                    </li>
+                    {% endif %}
+
+                    <li class="page-item active">
+                        <span class="page-link">
+                            Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                        </span>
+                    </li>
+
+                    {% if page_obj.has_next %}
+                    <li class="page-item">
+                        <a class="page-link"
+                           href="?q={{ search_query|urlencode }}&status={{ selected_status }}&page={{ page_obj.next_page_number }}">
+                            Next
+                        </a>
+                    </li>
+                    {% endif %}
+
+                </ul>
+            </nav>
+            {% endif %}
+
+        </div>
+    </div>
+
+</div>
+
+{% endblock %}
