@@ -7,7 +7,7 @@ from django.views.decorators.http import require_POST
 
 from core.permissions import get_user_business
 from .models import Warehouse,Stock,StockMovement
-from .forms import WarehouseForm, StockMovementForm,StockAdjustmentForm
+from .forms import WarehouseForm, StockMovementForm,StockAdjustmentForm,WarehouseTransferForm
 from django.contrib import messages
 from django.db import transaction
 from django.core.exceptions import ValidationError
@@ -469,5 +469,124 @@ def stock_adjustment_create(request):
         {
             "form": form,
             "title": "Stock Adjustment",
+        },
+    )
+
+
+@login_required
+def warehouse_transfer_create(request):
+
+    business = get_user_business(request.user)
+
+    if request.method == "POST":
+        form = WarehouseTransferForm(
+            request.POST,
+            business=business,
+        )
+
+        if form.is_valid():
+
+            product = form.cleaned_data["product"]
+            source = form.cleaned_data["source_warehouse"]
+            destination = form.cleaned_data["destination_warehouse"]
+            quantity = form.cleaned_data["quantity"]
+            notes = form.cleaned_data["notes"].strip()
+
+            try:
+                with transaction.atomic():
+
+                    source_stock = Stock.objects.select_for_update().filter(
+                        warehouse=source,
+                        product=product,
+                    ).first()
+
+                    if not source_stock:
+                        raise ValidationError(
+                            "No stock record exists in the source warehouse."
+                        )
+
+                    if source_stock.quantity < quantity:
+                        raise ValidationError(
+                            f"Insufficient stock. Available quantity: {source_stock.quantity}"
+                        )
+
+                    destination_stock, created = Stock.objects.get_or_create(
+                        warehouse=destination,
+                        product=product,
+                        defaults={"quantity": 0},
+                    )
+
+                    destination_stock = Stock.objects.select_for_update().get(
+                        pk=destination_stock.pk
+                    )
+
+                    source_before = source_stock.quantity
+                    destination_before = destination_stock.quantity
+
+                    source_stock.quantity -= quantity
+                    destination_stock.quantity += quantity
+
+                    source_after = source_stock.quantity
+                    destination_after = destination_stock.quantity
+
+                    source_stock.save(
+                        update_fields=["quantity", "updated_at"]
+                    )
+
+                    destination_stock.save(
+                        update_fields=["quantity", "updated_at"]
+                    )
+
+                    # Record both movements with a shared transfer reference.
+                    transfer_reference = StockMovement.objects.create(
+                        business=business,
+                        warehouse=source,
+                        product=product,
+                        movement_type=StockMovement.MovementType.OUT,
+                        quantity=quantity,
+                        stock_before=source_before,
+                        stock_after=source_after,
+                        reference_type=StockMovement.ReferenceType.TRANSFER,
+                        notes=notes,
+                        created_by=request.user,
+                    )
+
+                    StockMovement.objects.create(
+                        business=business,
+                        warehouse=destination,
+                        product=product,
+                        movement_type=StockMovement.MovementType.IN,
+                        quantity=quantity,
+                        stock_before=destination_before,
+                        stock_after=destination_after,
+                        reference_type=StockMovement.ReferenceType.TRANSFER,
+                        reference_id=transfer_reference.id,
+                        notes=notes,
+                        created_by=request.user,
+                    )
+
+                    # Link the source movement to itself as well.
+                    transfer_reference.reference_id = transfer_reference.id
+                    transfer_reference.save(update_fields=["reference_id"])
+
+                messages.success(
+                    request,
+                    "Warehouse transfer completed successfully."
+                )
+
+                return redirect("inventory:stock_overview")
+
+            except ValidationError as error:
+                form.add_error(None, error)
+
+    else:
+        form = WarehouseTransferForm(business=business)
+
+    return render(
+        request,
+        "inventory/warehouse_transfer_form.html",
+        {
+            "form": form,
+            "title": "Warehouse Transfer",
         },
     )

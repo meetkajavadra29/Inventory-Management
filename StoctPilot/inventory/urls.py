@@ -37,4 +37,9 @@ path(
     views.stock_adjustment_create,
     name="stock_adjustment_create",
 ),
+path(
+    "warehouse-transfer/",
+    views.warehouse_transfer_create,
+    name="warehouse_transfer_create",
+),
 ]

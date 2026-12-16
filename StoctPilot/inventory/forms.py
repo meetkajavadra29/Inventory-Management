@@ -233,3 +233,94 @@ class StockAdjustmentForm(forms.Form):
             self.add_error("reason", "Please enter an adjustment reason.")
 
         return cleaned_data
+
+class WarehouseTransferForm(forms.Form):
+
+    product = forms.ModelChoiceField(
+        queryset=Product.objects.none(),
+        widget=forms.Select(attrs={
+            "class": "form-select js-product-search",
+            "data-ajax-url": "/products/ajax/product-search/",
+            "data-placeholder": "Search by product name, SKU or barcode",
+        }),
+    )
+
+    source_warehouse = forms.ModelChoiceField(
+        queryset=Warehouse.objects.none(),
+        label="From Warehouse",
+        widget=forms.Select(attrs={
+            "class": "form-select",
+        }),
+    )
+
+    destination_warehouse = forms.ModelChoiceField(
+        queryset=Warehouse.objects.none(),
+        label="To Warehouse",
+        widget=forms.Select(attrs={
+            "class": "form-select",
+        }),
+    )
+
+    quantity = forms.IntegerField(
+        min_value=1,
+        widget=forms.NumberInput(attrs={
+            "class": "form-control",
+            "min": "1",
+            "placeholder": "Enter transfer quantity",
+        }),
+    )
+
+    notes = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={
+            "class": "form-control",
+            "rows": 3,
+            "placeholder": "Enter transfer notes (optional)",
+        }),
+    )
+
+    def __init__(self, *args, business=None, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        if business is None:
+            raise ValueError("Business is required.")
+
+        self.business = business
+
+        if self.is_bound:
+            selected_product_id = self.data.get(
+                self.add_prefix("product")
+            )
+
+            self.fields["product"].queryset = Product.objects.filter(
+                business=business,
+                is_active=True,
+                pk=selected_product_id,
+            )
+
+        active_warehouses = Warehouse.objects.filter(
+            business=business,
+            is_active=True,
+        ).order_by("name")
+
+        self.fields["source_warehouse"].queryset = active_warehouses
+        self.fields["destination_warehouse"].queryset = active_warehouses
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        product = cleaned_data.get("product")
+        source = cleaned_data.get("source_warehouse")
+        destination = cleaned_data.get("destination_warehouse")
+
+        if source and destination and source.pk == destination.pk:
+            self.add_error(
+                "destination_warehouse",
+                "Source and destination warehouses must be different."
+            )
+
+        if product and product.business_id != self.business.id:
+            raise forms.ValidationError("Invalid product.")
+
+        return cleaned_data
+
