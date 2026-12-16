@@ -304,3 +304,82 @@ def stock_movement_create(request):
             "title": "Stock In / Stock Out",
         },
     )
+
+
+@login_required
+def stock_movement_history(request):
+    business = get_user_business(request.user)
+
+    movements = StockMovement.objects.filter(
+        business=business
+    ).select_related(
+        "product",
+        "warehouse",
+        "created_by",
+    )
+
+    # Search by product name, SKU or barcode
+    search_query = request.GET.get("q", "").strip()[:100]
+
+    if search_query:
+        movements = movements.filter(
+            Q(product__name__icontains=search_query) |
+            Q(product__sku__icontains=search_query) |
+            Q(product__barcode__icontains=search_query)
+        )
+
+    # Filter by warehouse
+    warehouse_id = request.GET.get("warehouse", "").strip()
+
+    warehouses = Warehouse.objects.filter(
+        business=business
+    ).order_by("name")
+
+    if warehouse_id.isdigit():
+        movements = movements.filter(
+            warehouse_id=int(warehouse_id)
+        )
+    else:
+        warehouse_id = ""
+
+    # Filter by movement type
+    movement_type = request.GET.get("type", "").strip()
+
+    valid_types = [
+        StockMovement.MovementType.IN,
+        StockMovement.MovementType.OUT,
+    ]
+
+    if movement_type in valid_types:
+        movements = movements.filter(
+            movement_type=movement_type
+        )
+    else:
+        movement_type = ""
+
+    # Newest transactions first
+    movements = movements.order_by("-created_at")
+
+    # Pagination: 15 records per page
+    paginator = Paginator(movements, 15)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    # Preserve filters when changing pages
+    query_params = request.GET.copy()
+    query_params.pop("page", None)
+
+    context = {
+        "movements": page_obj,
+        "page_obj": page_obj,
+        "warehouses": warehouses,
+        "search_query": search_query,
+        "selected_warehouse": warehouse_id,
+        "selected_type": movement_type,
+        "query_string": query_params.urlencode(),
+    }
+
+    return render(
+        request,
+        "inventory/stock_movement_history.html",
+        context,
+    )
