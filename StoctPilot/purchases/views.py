@@ -416,3 +416,38 @@ def purchase_receive(request, pk):
             "formset": formset,
         },
     )
+
+
+@login_required
+@require_POST
+def purchase_cancel(request, pk):
+    business = get_user_business(request.user)
+
+    with transaction.atomic():
+        purchase = get_object_or_404(
+            Purchase.objects.select_for_update(),
+            pk=pk,
+            business=business,
+        )
+
+        if purchase.status not in [
+            Purchase.Status.DRAFT,
+            Purchase.Status.ORDERED,
+        ]:
+            messages.error(
+                request,
+                "Only draft or ordered purchases can be cancelled.",
+            )
+        else:
+            purchase.status = Purchase.Status.CANCELLED
+
+            purchase.save(
+                update_fields=["status", "updated_at"]
+            )
+
+            messages.success(
+                request,
+                f"Purchase {purchase.purchase_number} cancelled successfully.",
+            )
+
+    return redirect("purchase_detail", pk=pk)
