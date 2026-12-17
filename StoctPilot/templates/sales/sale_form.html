@@ -1,0 +1,185 @@
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4 mb-5">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Create Sale</h2>
+        <a href="{% url 'sale_list' %}" class="btn btn-secondary">
+            Back to Sales
+        </a>
+    </div>
+
+    <form method="POST">
+        {% csrf_token %}
+
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">Customer & Sale Information</h5>
+            </div>
+
+            <div class="card-body">
+                {% for field in sale_form %}
+                    <div class="mb-3">
+                        <label for="{{ field.id_for_label }}" class="form-label">
+                            {{ field.label }}
+                        </label>
+
+                        {{ field }}
+
+                        {% for error in field.errors %}
+                            <div class="text-danger small">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                {% endfor %}
+
+                {% for error in sale_form.non_field_errors %}
+                    <div class="alert alert-danger">{{ error }}</div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Sale Products</h5>
+
+                <button type="button" class="btn btn-primary btn-sm" id="add-product">
+                    + Add Another Product
+                </button>
+            </div>
+
+            <div class="card-body">
+
+                {{ item_formset.management_form }}
+
+                {% for error in item_formset.non_form_errors %}
+                    <div class="alert alert-danger">{{ error }}</div>
+                {% endfor %}
+
+                <div id="product-forms">
+                    {% for form in item_formset %}
+                        <div class="sale-item-row border rounded p-3 mb-3">
+                            <h6>Product {{ forloop.counter }}</h6>
+
+                            {% for hidden in form.hidden_fields %}
+                                {{ hidden }}
+                            {% endfor %}
+
+                            {% for field in form.visible_fields %}
+                                <div class="mb-3">
+                                    <label class="form-label" for="{{ field.id_for_label }}">
+                                        {{ field.label }}
+                                    </label>
+
+                                    {{ field }}
+
+                                    {% for error in field.errors %}
+                                        <div class="text-danger small">{{ error }}</div>
+                                    {% endfor %}
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-success">
+                Create Sale
+            </button>
+
+            <a href="{% url 'sale_list' %}" class="btn btn-secondary">
+                Cancel
+            </a>
+        </div>
+
+    </form>
+</div>
+
+<template id="empty-product-form">
+    <div class="sale-item-row border rounded p-3 mb-3">
+        <h6>New Product</h6>
+
+        {% for hidden in item_formset.empty_form.hidden_fields %}
+            {{ hidden }}
+        {% endfor %}
+
+        {% for field in item_formset.empty_form.visible_fields %}
+            <div class="mb-3">
+                <label class="form-label" for="{{ field.id_for_label }}">
+                    {{ field.label }}
+                </label>
+
+                {{ field }}
+            </div>
+        {% endfor %}
+    </div>
+</template>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    function initializeProductSearch(element) {
+        $(element).select2({
+            width: "100%",
+            placeholder: "Search by product name, SKU or barcode",
+            allowClear: true,
+            minimumInputLength: 2,
+            ajax: {
+                url: $(element).data("ajax-url"),
+                dataType: "json",
+                delay: 300,
+                data: function (params) {
+                    return {
+                        q: params.term,
+                        page: params.page || 1
+                    };
+                },
+                processResults: function (data) {
+                    return data;
+                },
+                cache: true
+            }
+        });
+    }
+
+    $(".js-product-search").each(function () {
+        initializeProductSearch(this);
+    });
+
+    const addButton = document.getElementById("add-product");
+    const productForms = document.getElementById("product-forms");
+    const totalForms = document.getElementById("id_form-TOTAL_FORMS");
+    const emptyTemplate = document.getElementById("empty-product-form");
+
+    addButton.addEventListener("click", function () {
+
+        const formIndex = parseInt(totalForms.value);
+
+        const newForm = emptyTemplate.innerHTML.replace(
+            /__prefix__/g,
+            formIndex
+        );
+
+        productForms.insertAdjacentHTML("beforeend", newForm);
+
+        const newRow = productForms.lastElementChild;
+
+        $(newRow).find(".js-product-search").each(function () {
+            initializeProductSearch(this);
+        });
+
+        totalForms.value = formIndex + 1;
+    });
+
+});
+</script>
+
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
+
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+{% endblock %}

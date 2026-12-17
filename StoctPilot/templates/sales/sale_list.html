@@ -1,0 +1,184 @@
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4 mb-5">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Sales Management</h2>
+
+        <a href="{% url 'sale_create' %}" class="btn btn-primary">
+            + Create Sale
+        </a>
+    </div>
+
+    <!-- Search and Filters -->
+    <div class="card mb-4">
+        <div class="card-body">
+
+            <form method="GET" class="row g-3">
+
+                <div class="col-md-5">
+                    <input
+                        type="text"
+                        name="q"
+                        class="form-control"
+                        placeholder="Search invoice, customer or phone"
+                        value="{{ search }}"
+                    >
+                </div>
+
+                <div class="col-md-4">
+                    <select name="status" class="form-select">
+                        <option value="">All Statuses</option>
+
+                        {% for value, label in status_choices %}
+                            <option
+                                value="{{ value }}"
+                                {% if selected_status == value %}selected{% endif %}
+                            >
+                                {{ label }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">
+                        Filter
+                    </button>
+
+                    <a href="{% url 'sale_list' %}" class="btn btn-secondary">
+                        Reset
+                    </a>
+                </div>
+
+            </form>
+
+        </div>
+    </div>
+
+    <!-- Sales Table -->
+    <div class="card">
+        <div class="card-header">
+            <h5 class="mb-0">Sales Records</h5>
+        </div>
+
+        <div class="card-body">
+
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover align-middle">
+
+                    <thead class="table-light">
+                        <tr>
+                            <th>#</th>
+                            <th>Invoice Number</th>
+                            <th>Customer</th>
+                            <th>Phone</th>
+                            <th>Warehouse</th>
+                            <th>Sale Date</th>
+                            <th>Total Amount</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {% for sale in page_obj %}
+                            <tr>
+                                <td>{{ forloop.counter }}</td>
+
+                                <td>
+                                    <strong>{{ sale.invoice_number }}</strong>
+                                </td>
+
+                                <td>
+                                    {% if sale.customer %}
+                                        {{ sale.customer.name }}
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if sale.customer %}
+                                        {{ sale.customer.phone }}
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                </td>
+
+                                <td>{{ sale.warehouse.name }}</td>
+
+                                <td>
+                                    {{ sale.sale_date|date:"d M Y, h:i A" }}
+                                </td>
+
+                                <td>
+                                    ₹{{ sale.total_amount|floatformat:2 }}
+                                </td>
+
+                                <td>
+                                    {% if sale.status == "DRAFT" %}
+                                        <span class="badge bg-secondary">Draft</span>
+                                    {% elif sale.status == "CONFIRMED" %}
+                                        <span class="badge bg-info">Confirmed</span>
+                                    {% elif sale.status == "COMPLETED" %}
+                                        <span class="badge bg-success">Completed</span>
+                                    {% elif sale.status == "CANCELLED" %}
+                                        <span class="badge bg-danger">Cancelled</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+
+                        {% empty %}
+                            <tr>
+                                <td colspan="8" class="text-center py-4">
+                                    No sales records found.
+                                </td>
+                            </tr>
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+            </div>
+
+            <!-- Pagination -->
+            {% if page_obj.has_other_pages %}
+                <nav>
+                    <ul class="pagination justify-content-center">
+
+                        {% if page_obj.has_previous %}
+                            <li class="page-item">
+                                <a class="page-link"
+                                   href="?page={{ page_obj.previous_page_number }}&q={{ search|urlencode }}&status={{ selected_status|urlencode }}">
+                                    Previous
+                                </a>
+                            </li>
+                        {% endif %}
+
+                        <li class="page-item disabled">
+                            <span class="page-link">
+                                Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                            </span>
+                        </li>
+
+                        {% if page_obj.has_next %}
+                            <li class="page-item">
+                                <a class="page-link"
+                                   href="?page={{ page_obj.next_page_number }}&q={{ search|urlencode }}&status={{ selected_status|urlencode }}">
+                                    Next
+                                </a>
+                            </li>
+                        {% endif %}
+
+                    </ul>
+                </nav>
+            {% endif %}
+
+        </div>
+    </div>
+
+</div>
+{% endblock %}
