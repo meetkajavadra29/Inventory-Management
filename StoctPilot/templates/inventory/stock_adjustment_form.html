@@ -37,6 +37,17 @@
                         </div>
 
                         <div class="mb-3">
+                            <label class="form-label">Product Variant</label>
+                            {{ form.variant }}
+                            <small class="text-muted">
+                                Select a variant if the product has variants.
+                            </small>
+                            {% for error in form.variant.errors %}
+                                <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="mb-3">
                             <label class="form-label">Warehouse</label>
                             {{ form.warehouse }}
                             {% for error in form.warehouse.errors %}
@@ -92,14 +103,20 @@
 <script>
 document.addEventListener("DOMContentLoaded", function () {
 
-    $(".js-product-search").select2({
+    const productSelect = $(".js-product-search");
+    const variantSelect = $("#id_variant");
+
+    const variantUrl = "{% url 'products:product_variant_options' %}";
+    const selectedVariantId = "{{ form.variant.value|default_if_none:''|escapejs }}";
+
+    productSelect.select2({
         width: "100%",
         placeholder: "Search by product name, SKU or barcode",
         allowClear: true,
         minimumInputLength: 2,
 
         ajax: {
-            url: $(".js-product-search").data("ajax-url"),
+            url: productSelect.data("ajax-url"),
             dataType: "json",
             delay: 300,
 
@@ -117,6 +134,61 @@ document.addEventListener("DOMContentLoaded", function () {
             cache: true
         }
     });
+
+    function loadVariants(productId, preserveSelection = false) {
+
+        const previousVariant = preserveSelection
+            ? selectedVariantId
+            : "";
+
+        variantSelect.empty();
+        variantSelect.append(
+            new Option("Select a variant (if applicable)", "", true, true)
+        );
+
+        variantSelect.prop("disabled", true);
+
+        if (!productId) {
+            variantSelect.trigger("change");
+            return;
+        }
+
+        fetch(`${variantUrl}?product_id=${encodeURIComponent(productId)}`)
+            .then(response => response.json())
+            .then(data => {
+
+                data.variants.forEach(variant => {
+
+                    const option = new Option(
+                        variant.text,
+                        variant.id,
+                        false,
+                        String(variant.id) === String(previousVariant)
+                    );
+
+                    variantSelect.append(option);
+                });
+
+                variantSelect.prop("disabled", false);
+                variantSelect.trigger("change");
+            })
+            .catch(error => {
+                console.error("Error loading variants:", error);
+                variantSelect.prop("disabled", false);
+            });
+    }
+
+    productSelect.on("change", function () {
+        loadVariants($(this).val());
+    });
+
+    // Restore variant options when the form is redisplayed
+    // after a validation error.
+    if (productSelect.val()) {
+        loadVariants(productSelect.val(), true);
+    } else {
+        variantSelect.prop("disabled", true);
+    }
 
 });
 </script>

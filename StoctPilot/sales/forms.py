@@ -4,7 +4,7 @@ from django.forms import formset_factory
 
 from customers.models import Customer
 from inventory.models import Warehouse
-from products.models import Product
+from products.models import Product, ProductVariant
 
 
 class SaleForm(forms.Form):
@@ -109,6 +109,16 @@ class SaleItemForm(forms.Form):
         }),
     )
 
+    variant = forms.ModelChoiceField(
+        queryset=ProductVariant.objects.none(),
+        required=False,
+        empty_label="Select variant",
+        widget=forms.Select(attrs={
+            "class": "form-select js-variant-select",
+            "data-placeholder": "Select product variant",
+        }),
+    )
+
     quantity = forms.IntegerField(
         min_value=1,
         widget=forms.NumberInput(attrs={
@@ -149,10 +159,44 @@ class SaleItemForm(forms.Form):
         if business is None:
             raise ValueError("Business is required.")
 
+        self.business = business
+
         self.fields["product"].queryset = Product.objects.filter(
             business=business,
             is_active=True,
         ).order_by("name")
+
+        self.fields["variant"].queryset = ProductVariant.objects.filter(
+            business=business,
+            is_active=True,
+        ).select_related("product").order_by("name")
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        product = cleaned_data.get("product")
+        variant = cleaned_data.get("variant")
+
+        if product:
+            active_variants = ProductVariant.objects.filter(
+                business=self.business,
+                product=product,
+                is_active=True,
+            )
+
+            if active_variants.exists() and not variant:
+                self.add_error(
+                    "variant",
+                    "Please select a variant for this product.",
+                )
+
+            if variant and variant.product_id != product.id:
+                self.add_error(
+                    "variant",
+                    "Selected variant does not belong to this product.",
+                )
+
+        return cleaned_data
 
 
 SaleItemFormSet = formset_factory(

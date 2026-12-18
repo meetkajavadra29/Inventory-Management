@@ -49,9 +49,12 @@ def purchase_create(request):
             ]
 
             # Prevent duplicate products in the same purchase.
-            product_ids = [item["product"].pk for item in items_data]
+            item_keys = [
+                    (item["product"].pk, item["variant"].pk if item.get("variant") else None)
+                    for item in items_data
+                ]
 
-            if len(product_ids) != len(set(product_ids)):
+            if len(item_keys) != len(set(item_keys)):
                 messages.error(
                     request,
                     "Please add each product only once in a purchase order.",
@@ -78,6 +81,7 @@ def purchase_create(request):
 
                     calculated_items.append({
                         "product": item["product"],
+                        "variant": item.get("variant"),
                         "quantity": quantity,
                         "unit_price": unit_price,
                         "subtotal": item_subtotal,
@@ -139,6 +143,7 @@ def purchase_create(request):
                             PurchaseItem(
                                 purchase=purchase,
                                 product=item["product"],
+                                variant=item["variant"],
                                 quantity=item["quantity"],
                                 unit_price=item["unit_price"],
                                 subtotal=item["subtotal"],
@@ -290,8 +295,11 @@ def purchase_receive(request, pk):
 
         # Get all purchase items
         items = list(
-            purchase.items.select_related("product").order_by("id")
-        )
+                purchase.items.select_related(
+                    "product",
+                    "variant",
+                ).order_by("id")
+            )
 
         # Calculate remaining quantity for each item
         initial_data = [
@@ -330,6 +338,7 @@ def purchase_receive(request, pk):
                         stock, created = Stock.objects.get_or_create(
                             warehouse=purchase.warehouse,
                             product=item.product,
+                            variant=item.variant,
                             defaults={"quantity": 0},
                         )
 
@@ -355,6 +364,7 @@ def purchase_receive(request, pk):
                             business=business,
                             warehouse=purchase.warehouse,
                             product=item.product,
+                            variant=item.variant,
                             movement_type=StockMovement.MovementType.IN,
                             quantity=quantity,
                             stock_before=stock_before,

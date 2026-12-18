@@ -23,11 +23,6 @@ urlpatterns = [
     name="stock_overview",
 ),
 path(
-    "stock-movement/add/",
-    views.stock_movement_create,
-    name="stock_movement_create",
-),
-path(
     "stock-movements/",
     views.stock_movement_history,
     name="stock_movement_history",

@@ -140,12 +140,14 @@
                         <tr>
                             <th>#</th>
                             <th>Product</th>
+                            <th>Variant</th>
                             <th>SKU</th>
                             <th>Ordered Quantity</th>
                             <th>Received Quantity</th>
                             <th>Unit Price</th>
                             <th>Subtotal</th>
                             <th>Tax</th>
+                            
                         </tr>
                     </thead>
 
@@ -154,6 +156,13 @@
                         <tr>
                             <td>{{ forloop.counter }}</td>
                             <td>{{ item.product.name }}</td>
+                            <td>
+                                {% if item.variant %}
+                                    {{ item.variant.name }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
                             <td>{{ item.product.sku }}</td>
                             <td>{{ item.quantity }}</td>
                             <td>{{ item.received_quantity }}</td>
@@ -164,7 +173,7 @@
 
                         {% empty %}
                         <tr>
-                            <td colspan="8" class="text-center">
+                            <td colspan="9" class="text-center">
                                 No products found.
                             </td>
                         </tr>

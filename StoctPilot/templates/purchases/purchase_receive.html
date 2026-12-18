@@ -60,12 +60,19 @@
                         
                                 <td>
                                     <strong>{{ row.item.product.name }}</strong>
+                                
+                                    {% if row.item.variant %}
+                                        <br>
+                                        <span class="text-primary">
+                                            Variant: {{ row.item.variant.name }}
+                                        </span>
+                                    {% endif %}
+                                
                                     <br>
                                     <small class="text-muted">
                                         SKU: {{ row.item.product.sku }}
                                     </small>
                                 </td>
-                        
                                 <td>{{ row.item.quantity }}</td>
                         
                                 <td>{{ row.item.received_quantity }}</td>

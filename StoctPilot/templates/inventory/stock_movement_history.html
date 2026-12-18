@@ -13,11 +13,6 @@
                 Track all stock transactions in your business.
             </p>
         </div>
-
-        <a href="{% url 'inventory:stock_movement_create' %}"
-           class="btn btn-primary">
-            Add Stock Movement
-        </a>
     </div>
 
     <!-- Search and Filters -->
@@ -95,6 +90,7 @@
                         <tr>
                             <th>#</th>
                             <th>Product</th>
+                            <th>Variant</th>
                             <th>SKU</th>
                             <th>Warehouse</th>
                             <th>Movement</th>
@@ -116,7 +112,21 @@
                                     <strong>{{ movement.product.name }}</strong>
                                 </td>
 
-                                <td>{{ movement.product.sku }}</td>
+                                <td>
+                                    {% if movement.variant %}
+                                        {{ movement.variant.name }}
+                                    {% else %}
+                                        <span class="text-muted">—</span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if movement.variant %}
+                                        {{ movement.variant.sku }}
+                                    {% else %}
+                                        {{ movement.product.sku }}
+                                    {% endif %}
+                                </td>
 
                                 <td>{{ movement.warehouse.name }}</td>
 
@@ -175,7 +185,7 @@
 
                         {% empty %}
                             <tr>
-                                <td colspan="10" class="text-center py-4 text-muted">
+                                <td colspan="11" class="text-center py-4 text-muted">
                                     No stock movement records found.
                                 </td>
                             </tr>

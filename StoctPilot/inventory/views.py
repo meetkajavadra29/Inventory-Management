@@ -7,7 +7,7 @@ from django.views.decorators.http import require_POST
 
 from core.permissions import get_user_business
 from .models import Warehouse,Stock,StockMovement
-from .forms import WarehouseForm, StockMovementForm,StockAdjustmentForm,WarehouseTransferForm
+from .forms import WarehouseForm, StockAdjustmentForm,WarehouseTransferForm
 from django.contrib import messages
 from django.db import transaction
 from django.core.exceptions import ValidationError
@@ -226,83 +226,6 @@ def stock_overview(request):
         context
     )
 
-@login_required
-def stock_movement_create(request):
-
-    business = get_user_business(request.user)
-
-    if request.method == "POST":
-        form = StockMovementForm(
-            request.POST,
-            business=business,
-        )
-
-        if form.is_valid():
-
-            product = form.cleaned_data["product"]
-            warehouse = form.cleaned_data["warehouse"]
-            movement_type = form.cleaned_data["movement_type"]
-            quantity = form.cleaned_data["quantity"]
-            notes = form.cleaned_data["notes"]
-
-            try:
-                with transaction.atomic():
-
-                    stock, created = Stock.objects.get_or_create(
-                        warehouse=warehouse,
-                        product=product,
-                        defaults={"quantity": 0},
-                    )
-
-                    stock = Stock.objects.select_for_update().get(pk=stock.pk)
-
-                    # Record quantity before movement
-                    stock_before = stock.quantity
-
-                    if movement_type == StockMovement.MovementType.IN:
-                        stock.quantity += quantity
-
-                    elif movement_type == StockMovement.MovementType.OUT:
-                        if stock.quantity < quantity:
-                            raise ValidationError(
-                                f"Insufficient stock. Available quantity: {stock.quantity}"
-                            )
-
-                        stock.quantity -= quantity
-
-                    # Record quantity after movement
-                    stock_after = stock.quantity
-
-                    stock.save(update_fields=["quantity", "updated_at"])
-
-                    movement = form.save(commit=False)
-                    movement.business = business
-                    movement.created_by = request.user
-                    movement.stock_before = stock_before
-                    movement.stock_after = stock_after
-                    movement.save()
-
-                messages.success(
-                    request,
-                    "Stock movement recorded successfully."
-                )
-
-                return redirect("inventory:stock_overview")
-
-            except ValidationError as error:
-                form.add_error(None, error)
-
-    else:
-        form = StockMovementForm(business=business)
-
-    return render(
-        request,
-        "inventory/stock_movement_form.html",
-        {
-            "form": form,
-            "title": "Stock In / Stock Out",
-        },
-    )
 
 
 @login_required
@@ -398,6 +321,7 @@ def stock_adjustment_create(request):
         if form.is_valid():
 
             product = form.cleaned_data["product"]
+            variant = form.cleaned_data.get("variant")
             warehouse = form.cleaned_data["warehouse"]
             actual_quantity = form.cleaned_data["actual_quantity"]
             reason = form.cleaned_data["reason"].strip()
@@ -408,6 +332,7 @@ def stock_adjustment_create(request):
                     stock, created = Stock.objects.get_or_create(
                         warehouse=warehouse,
                         product=product,
+                        variant=variant,
                         defaults={"quantity": 0},
                     )
 
@@ -440,6 +365,7 @@ def stock_adjustment_create(request):
                         business=business,
                         warehouse=warehouse,
                         product=product,
+                        variant=variant,
                         movement_type=movement_type,
                         quantity=abs(difference),
                         stock_before=stock_before,
@@ -487,6 +413,7 @@ def warehouse_transfer_create(request):
         if form.is_valid():
 
             product = form.cleaned_data["product"]
+            variant = form.cleaned_data.get("variant")
             source = form.cleaned_data["source_warehouse"]
             destination = form.cleaned_data["destination_warehouse"]
             quantity = form.cleaned_data["quantity"]
@@ -498,11 +425,12 @@ def warehouse_transfer_create(request):
                     source_stock = Stock.objects.select_for_update().filter(
                         warehouse=source,
                         product=product,
+                        variant=variant,
                     ).first()
 
                     if not source_stock:
                         raise ValidationError(
-                            "No stock record exists in the source warehouse."
+                            "No stock record exists for this product or variant in the source warehouse."
                         )
 
                     if source_stock.quantity < quantity:
@@ -513,6 +441,7 @@ def warehouse_transfer_create(request):
                     destination_stock, created = Stock.objects.get_or_create(
                         warehouse=destination,
                         product=product,
+                        variant=variant,
                         defaults={"quantity": 0},
                     )
 
@@ -537,11 +466,12 @@ def warehouse_transfer_create(request):
                         update_fields=["quantity", "updated_at"]
                     )
 
-                    # Record both movements with a shared transfer reference.
+                    # Record source movement.
                     transfer_reference = StockMovement.objects.create(
                         business=business,
                         warehouse=source,
                         product=product,
+                        variant=variant,
                         movement_type=StockMovement.MovementType.OUT,
                         quantity=quantity,
                         stock_before=source_before,
@@ -551,10 +481,12 @@ def warehouse_transfer_create(request):
                         created_by=request.user,
                     )
 
+                    # Record destination movement.
                     StockMovement.objects.create(
                         business=business,
                         warehouse=destination,
                         product=product,
+                        variant=variant,
                         movement_type=StockMovement.MovementType.IN,
                         quantity=quantity,
                         stock_before=destination_before,
@@ -565,7 +497,6 @@ def warehouse_transfer_create(request):
                         created_by=request.user,
                     )
 
-                    # Link the source movement to itself as well.
                     transfer_reference.reference_id = transfer_reference.id
                     transfer_reference.save(update_fields=["reference_id"])
 

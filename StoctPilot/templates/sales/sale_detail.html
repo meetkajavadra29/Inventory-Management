@@ -1,0 +1,375 @@
+
+{% extends "base.html" %}
+
+{% block title %}Invoice {{ sale.invoice_number }} | StockPilot{% endblock %}
+
+{% block content %}
+<div class="container my-4 mb-5">
+
+    <!-- Screen Actions -->
+    <div class="d-flex justify-content-between align-items-center mb-4 invoice-screen-actions">
+        <h3 class="mb-0">Invoice Details</h3>
+
+        <div class="d-flex gap-2">
+            <a href="{% url 'sale_download_pdf' sale.id %}"
+               class="btn btn-success">
+                <i class="bi bi-file-earmark-pdf"></i> Download PDF
+            </a>
+        
+            <button onclick="window.print()" class="btn btn-primary">
+                <i class="bi bi-printer"></i> Print Invoice
+            </button>
+        
+            <a href="{% url 'sale_list' %}" class="btn btn-outline-secondary">
+                Back
+            </a>
+        </div>
+    </div>
+
+    <!-- Printable Invoice -->
+    <div class="invoice-print">
+
+        <!-- Invoice Header -->
+        <div class="invoice-header">
+            <div>
+                <h1 class="brand-name">StockPilot</h1>
+                <p class="brand-subtitle">
+                    Smart Inventory Management
+                </p>
+            </div>
+
+            <div class="text-end">
+                <h2 class="invoice-heading">INVOICE</h2>
+                <span class="invoice-status">
+                    {{ sale.get_status_display }}
+                </span>
+            </div>
+        </div>
+
+        <hr class="invoice-divider">
+
+        <!-- Invoice and Customer Details -->
+        <div class="row g-4 invoice-info">
+
+            <div class="col-6">
+                <h6 class="section-label">BILL TO</h6>
+
+                {% if sale.customer %}
+                    <h5>{{ sale.customer.name }}</h5>
+                    <p>{{ sale.customer.phone|default:"-" }}</p>
+                    <p>{{ sale.customer.email|default:"-" }}</p>
+                    <p>{{ sale.customer.address|default:"-" }}</p>
+                {% else %}
+                    <p>Customer information unavailable</p>
+                {% endif %}
+            </div>
+
+            <div class="col-6 text-end">
+                <h6 class="section-label">INVOICE DETAILS</h6>
+
+                <p>
+                    <strong>Invoice No:</strong><br>
+                    {{ sale.invoice_number }}
+                </p>
+
+                <p>
+                    <strong>Invoice Date:</strong><br>
+                    {{ sale.sale_date|date:"d M Y, h:i A" }}
+                </p>
+
+                <p>
+                    <strong>Warehouse:</strong><br>
+                    {{ sale.warehouse.name }}
+                </p>
+
+                <p>
+                    <strong>Created By:</strong><br>
+                    {{ sale.created_by|default:"-" }}
+                </p>
+            </div>
+
+        </div>
+
+        <!-- Product Table -->
+        <div class="invoice-products">
+            <h6 class="section-label mb-3">ITEM DETAILS</h6>
+
+            <div class="table-responsive">
+                <table class="table invoice-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Product</th>
+                            <th>Variant</th>
+                            <th class="text-center">Qty</th>
+                            <th class="text-end">Unit Price</th>
+                            <th class="text-end">Tax</th>
+                            <th class="text-end">Amount</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for item in items %}
+                        <tr>
+                            <td>{{ forloop.counter }}</td>
+                            <td>{{ item.product.name }}</td>
+                            <td>
+                                {% if item.variant %}
+                                    {{ item.variant.name }}
+                                {% else %}
+                                    -
+                                {% endif %}
+                            </td>
+                            <td class="text-center">{{ item.quantity }}</td>
+                            <td class="text-end">
+                                ₹{{ item.unit_price|floatformat:2 }}
+                            </td>
+                            <td class="text-end">
+                                ₹{{ item.tax_amount|floatformat:2 }}
+                            </td>
+                            <td class="text-end">
+                                ₹{{ item.subtotal|floatformat:2 }}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="7" class="text-center">
+                                No products found.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Payment Summary -->
+        <div class="row justify-content-end mt-4">
+            <div class="col-md-5 col-7">
+
+                <div class="invoice-summary">
+
+                    <div class="summary-row">
+                        <span>Subtotal</span>
+                        <strong>₹{{ sale.subtotal|floatformat:2 }}</strong>
+                    </div>
+
+                    <div class="summary-row">
+                        <span>Tax</span>
+                        <strong>₹{{ sale.tax_amount|floatformat:2 }}</strong>
+                    </div>
+
+                    <div class="summary-row">
+                        <span>Discount</span>
+                        <strong>₹{{ sale.discount|floatformat:2 }}</strong>
+                    </div>
+
+                    <hr>
+
+                    <div class="summary-total">
+                        <span>Total Amount</span>
+                        <strong>
+                            ₹{{ sale.total_amount|floatformat:2 }}
+                        </strong>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="invoice-footer">
+            <h6>Thank you for your business!</h6>
+            <p>Generated by StockPilot | Smart Inventory Management</p>
+        </div>
+
+    </div>
+</div>
+
+<style>
+.invoice-print {
+    background: #fff;
+    color: #222;
+    padding: 40px;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    font-family: Arial, sans-serif;
+}
+
+.invoice-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.brand-name {
+    font-size: 30px;
+    font-weight: 800;
+    color: #172554;
+    margin: 0;
+}
+
+.brand-subtitle {
+    color: #64748b;
+    font-size: 13px;
+    margin-top: 5px;
+}
+
+.invoice-heading {
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    color: #172554;
+}
+
+.invoice-status {
+    display: inline-block;
+    padding: 5px 12px;
+    border-radius: 20px;
+    background: #e0f2fe;
+    color: #0369a1;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.invoice-divider {
+    border-top: 2px solid #172554;
+    margin: 25px 0;
+}
+
+.section-label {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.invoice-info {
+    margin-bottom: 35px;
+}
+
+.invoice-info h5 {
+    font-weight: 700;
+    margin: 12px 0;
+}
+
+.invoice-info p {
+    font-size: 13px;
+    margin-bottom: 7px;
+    color: #475569;
+}
+
+.invoice-table {
+    font-size: 13px;
+    border: 1px solid #dee2e6;
+}
+
+.invoice-table thead th {
+    background: #172554;
+    color: white;
+    padding: 12px 8px;
+    white-space: nowrap;
+}
+
+.invoice-table tbody td {
+    padding: 12px 8px;
+    vertical-align: middle;
+}
+
+.invoice-summary {
+    background: #f8fafc;
+    padding: 20px;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+}
+
+.summary-row,
+.summary-total {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    font-size: 14px;
+}
+
+.summary-total {
+    color: #166534;
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 0;
+}
+
+.invoice-footer {
+    text-align: center;
+    margin-top: 55px;
+    padding-top: 20px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.invoice-footer h6 {
+    font-weight: 700;
+}
+
+.invoice-footer p {
+    color: #64748b;
+    font-size: 12px;
+}
+
+@page {
+    size: A4 portrait;
+    margin: 12mm;
+}
+
+@media print {
+
+    body * {
+        visibility: hidden !important;
+    }
+
+    .invoice-print,
+    .invoice-print * {
+        visibility: visible !important;
+    }
+
+    .invoice-print {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        padding: 0;
+        margin: 0;
+        border: none;
+        border-radius: 0;
+        font-size: 11px;
+    }
+
+    .invoice-screen-actions {
+        display: none !important;
+    }
+
+    .invoice-table {
+        font-size: 10px;
+    }
+
+    .invoice-table thead th,
+    .invoice-table tbody td {
+        padding: 7px 5px;
+    }
+
+    .invoice-info {
+        margin-bottom: 20px;
+    }
+
+    .invoice-footer {
+        margin-top: 30px;
+    }
+
+    .invoice-print .row {
+        break-inside: avoid;
+    }
+
+    .invoice-table tr {
+        break-inside: avoid;
+    }
+}
+</style>
+{% endblock %}

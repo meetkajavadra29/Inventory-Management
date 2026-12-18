@@ -56,6 +56,11 @@ urlpatterns = [
     name="product_search"
 ),
 path(
+    "ajax/variant-options/",
+    views.product_variant_options,
+    name="product_variant_options"
+),
+path(
     "variants/<int:pk>/toggle-status/",
     views.product_variant_toggle_status,
     name="product_variant_toggle_status"

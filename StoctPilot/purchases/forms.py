@@ -1,10 +1,10 @@
 
 from django import forms
+from django.forms import formset_factory
 
 from suppliers.models import Supplier
 from inventory.models import Warehouse
-from django.forms import formset_factory
-from products.models import Product
+from products.models import Product, ProductVariant
 
 
 class PurchaseForm(forms.Form):
@@ -64,13 +64,22 @@ class PurchaseForm(forms.Form):
 class PurchaseItemForm(forms.Form):
 
     product = forms.ModelChoiceField(
-    queryset=Product.objects.none(),
-    widget=forms.Select(attrs={
-        "class": "form-select js-product-search",
-        "data-ajax-url": "/products/ajax/product-search/",
-        "data-placeholder": "Search by product name, SKU or barcode",
-    })
-)
+        queryset=Product.objects.none(),
+        widget=forms.Select(attrs={
+            "class": "form-select js-product-search",
+            "data-ajax-url": "/products/ajax/product-search/",
+            "data-placeholder": "Search by product name, SKU or barcode",
+        })
+    )
+
+    variant = forms.ModelChoiceField(
+        queryset=ProductVariant.objects.none(),
+        required=False,
+        widget=forms.Select(attrs={
+            "class": "form-select js-variant-select",
+            "data-placeholder": "Select variant",
+        })
+    )
 
     quantity = forms.IntegerField(
         min_value=1,
@@ -112,10 +121,45 @@ class PurchaseItemForm(forms.Form):
         if business is None:
             raise ValueError("Business is required.")
 
+        self.business = business
+
         self.fields["product"].queryset = Product.objects.filter(
             business=business,
             is_active=True,
         )
+
+        self.fields["variant"].queryset = ProductVariant.objects.filter(
+            business=business,
+            is_active=True,
+        ).select_related("product")
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        product = cleaned_data.get("product")
+        variant = cleaned_data.get("variant")
+
+        if product and variant:
+            if variant.product_id != product.id:
+                self.add_error(
+                    "variant",
+                    "This variant does not belong to the selected product."
+                )
+
+        elif product:
+            has_variants = ProductVariant.objects.filter(
+                product=product,
+                business=self.business,
+                is_active=True,
+            ).exists()
+
+            if has_variants:
+                self.add_error(
+                    "variant",
+                    "Please select a variant for this product."
+                )
+
+        return cleaned_data
 
 
 PurchaseItemFormSet = formset_factory(

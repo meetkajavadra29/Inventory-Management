@@ -2,7 +2,8 @@
 from django import forms
 
 from .models import Warehouse, StockMovement
-from products.models import Product
+from products.models import Product,ProductVariant
+
 
 
 class WarehouseForm(forms.ModelForm):
@@ -66,96 +67,6 @@ class WarehouseForm(forms.ModelForm):
         return warehouse
 
 
-class StockMovementForm(forms.ModelForm):
-
-    class Meta:
-        model = StockMovement
-
-        fields = [
-            "product",
-            "warehouse",
-            "movement_type",
-            "quantity",
-            "notes",
-        ]
-
-        widgets = {
-            "product": forms.Select(attrs={
-                "class": "form-select js-product-search",
-                "data-ajax-url": "/products/ajax/product-search/",
-                "data-placeholder": "Search by product name, SKU or barcode",
-            }),
-
-            "warehouse": forms.Select(attrs={
-                "class": "form-select",
-            }),
-
-            "movement_type": forms.Select(attrs={
-                "class": "form-select",
-            }),
-
-            "quantity": forms.NumberInput(attrs={
-                "class": "form-control",
-                "min": "1",
-                "placeholder": "Enter quantity",
-            }),
-
-            "notes": forms.Textarea(attrs={
-                "class": "form-control",
-                "rows": 3,
-                "placeholder": "Enter notes (optional)",
-            }),
-        }
-
-    def __init__(self, *args, business=None, **kwargs):
-        super().__init__(*args, **kwargs)
-
-        if business is None:
-            raise ValueError("Business is required.")
-
-        self.business = business
-
-        # Load only the selected product during form submission.
-        # Product search results are loaded through AJAX.
-        if self.is_bound:
-            selected_product_id = self.data.get(
-                self.add_prefix("product")
-            )
-
-            self.fields["product"].queryset = Product.objects.filter(
-                business=business,
-                is_active=True,
-                pk=selected_product_id,
-            ).order_by("name")
-
-        else:
-            self.fields["product"].queryset = Product.objects.none()
-
-        # Only active warehouses from this business.
-        self.fields["warehouse"].queryset = Warehouse.objects.filter(
-            business=business,
-            is_active=True,
-        ).order_by("name")
-
-        # Only allow Stock In and Stock Out.
-        self.fields["movement_type"].choices = [
-            ("IN", "Stock In"),
-            ("OUT", "Stock Out"),
-        ]
-
-    def clean(self):
-        cleaned_data = super().clean()
-
-        product = cleaned_data.get("product")
-        warehouse = cleaned_data.get("warehouse")
-
-        if product and product.business_id != self.business.id:
-            raise forms.ValidationError("Invalid product.")
-
-        if warehouse and warehouse.business_id != self.business.id:
-            raise forms.ValidationError("Invalid warehouse.")
-
-        return cleaned_data
 
 class StockAdjustmentForm(forms.Form):
 
@@ -165,6 +76,15 @@ class StockAdjustmentForm(forms.Form):
             "class": "form-select js-product-search",
             "data-ajax-url": "/products/ajax/product-search/",
             "data-placeholder": "Search by product name, SKU or barcode",
+        }),
+    )
+
+    variant = forms.ModelChoiceField(
+        queryset=ProductVariant.objects.none(),
+        required=False,
+        label="Product Variant",
+        widget=forms.Select(attrs={
+            "class": "form-select",
         }),
     )
 
@@ -211,6 +131,12 @@ class StockAdjustmentForm(forms.Form):
                 pk=selected_product_id,
             )
 
+            self.fields["variant"].queryset = ProductVariant.objects.filter(
+                business=business,
+                product_id=selected_product_id,
+                is_active=True,
+            ).order_by("name")
+
         self.fields["warehouse"].queryset = Warehouse.objects.filter(
             business=business,
             is_active=True,
@@ -220,6 +146,7 @@ class StockAdjustmentForm(forms.Form):
         cleaned_data = super().clean()
 
         product = cleaned_data.get("product")
+        variant = cleaned_data.get("variant")
         warehouse = cleaned_data.get("warehouse")
         reason = cleaned_data.get("reason")
 
@@ -229,10 +156,30 @@ class StockAdjustmentForm(forms.Form):
         if warehouse and warehouse.business_id != self.business.id:
             raise forms.ValidationError("Invalid warehouse.")
 
+        if product:
+            has_variants = ProductVariant.objects.filter(
+                business=self.business,
+                product=product,
+                is_active=True,
+            ).exists()
+
+            if has_variants and not variant:
+                self.add_error(
+                    "variant",
+                    "Please select a product variant."
+                )
+
+        if variant and product and variant.product_id != product.id:
+            self.add_error(
+                "variant",
+                "Selected variant does not belong to this product."
+            )
+
         if reason and not reason.strip():
             self.add_error("reason", "Please enter an adjustment reason.")
 
         return cleaned_data
+
 
 class WarehouseTransferForm(forms.Form):
 
@@ -242,6 +189,15 @@ class WarehouseTransferForm(forms.Form):
             "class": "form-select js-product-search",
             "data-ajax-url": "/products/ajax/product-search/",
             "data-placeholder": "Search by product name, SKU or barcode",
+        }),
+    )
+
+    variant = forms.ModelChoiceField(
+        queryset=ProductVariant.objects.none(),
+        required=False,
+        label="Product Variant",
+        widget=forms.Select(attrs={
+            "class": "form-select",
         }),
     )
 
@@ -298,6 +254,12 @@ class WarehouseTransferForm(forms.Form):
                 pk=selected_product_id,
             )
 
+            self.fields["variant"].queryset = ProductVariant.objects.filter(
+                business=business,
+                product_id=selected_product_id,
+                is_active=True,
+            ).order_by("name")
+
         active_warehouses = Warehouse.objects.filter(
             business=business,
             is_active=True,
@@ -310,6 +272,7 @@ class WarehouseTransferForm(forms.Form):
         cleaned_data = super().clean()
 
         product = cleaned_data.get("product")
+        variant = cleaned_data.get("variant")
         source = cleaned_data.get("source_warehouse")
         destination = cleaned_data.get("destination_warehouse")
 
@@ -321,6 +284,25 @@ class WarehouseTransferForm(forms.Form):
 
         if product and product.business_id != self.business.id:
             raise forms.ValidationError("Invalid product.")
+
+        if product:
+            has_variants = ProductVariant.objects.filter(
+                business=self.business,
+                product=product,
+                is_active=True,
+            ).exists()
+
+            if has_variants and not variant:
+                self.add_error(
+                    "variant",
+                    "Please select a product variant."
+                )
+
+        if variant and product and variant.product_id != product.id:
+            self.add_error(
+                "variant",
+                "Selected variant does not belong to this product."
+            )
 
         return cleaned_data
 

@@ -73,6 +73,7 @@
                         <tr>
                             <th>#</th>
                             <th>Product</th>
+                            <th>Variant</th>
                             <th>SKU</th>
                             <th>Warehouse</th>
                             <th>Available Quantity</th>
@@ -91,9 +92,22 @@
                             <td>
                                 <strong>{{ stock.product.name }}</strong>
                             </td>
-
-                            <td>{{ stock.product.sku }}</td>
-
+                            
+                            <td>
+                                {% if stock.variant %}
+                                    {{ stock.variant.name }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                            
+                            <td>
+                                {% if stock.variant %}
+                                    {{ stock.variant.sku }}
+                                {% else %}
+                                    {{ stock.product.sku }}
+                                {% endif %}
+                            </td>
                             <td>{{ stock.warehouse.name }}</td>
 
                             <td>
@@ -121,7 +135,7 @@
 
                         {% empty %}
                         <tr>
-                            <td colspan="8" class="text-center py-4">
+                            <td colspan="9" class="text-center py-4">
                                 No stock records found.
                             </td>
                         </tr>

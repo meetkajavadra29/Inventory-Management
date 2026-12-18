@@ -14,33 +14,34 @@
     <form method="POST">
         {% csrf_token %}
 
+        <!-- CUSTOMER INFORMATION -->
         <div class="card mb-4">
             <div class="card-header">
-                <h5 class="mb-0">Customer & Sale Information</h5>
+                <h5 class="mb-0">Customer Information</h5>
             </div>
 
             <div class="card-body">
                 {% for field in sale_form %}
-                    <div class="mb-3">
-                        <label for="{{ field.id_for_label }}" class="form-label">
-                            {{ field.label }}
-                        </label>
+                    {% if field.name == "customer_name" or field.name == "customer_phone" or field.name == "customer_email" or field.name == "customer_address" %}
+                        <div class="mb-3">
+                            <label for="{{ field.id_for_label }}" class="form-label">
+                                {{ field.label }}
+                            </label>
 
-                        {{ field }}
+                            {{ field }}
 
-                        {% for error in field.errors %}
-                            <div class="text-danger small">{{ error }}</div>
-                        {% endfor %}
-                    </div>
-                {% endfor %}
-
-                {% for error in sale_form.non_field_errors %}
-                    <div class="alert alert-danger">{{ error }}</div>
+                            {% for error in field.errors %}
+                                <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
                 {% endfor %}
             </div>
         </div>
 
+        <!-- SALE PRODUCTS -->
         <div class="card mb-4">
+
             <div class="card-header d-flex justify-content-between align-items-center">
                 <h5 class="mb-0">Sale Products</h5>
 
@@ -51,6 +52,52 @@
 
             <div class="card-body">
 
+                <!-- SALE DETAILS -->
+                <div class="border rounded p-3 mb-4">
+                    <h6 class="mb-3">Sale Details</h6>
+
+                    <div class="row">
+
+                        <div class="col-md-4 mb-3">
+                            <label for="{{ sale_form.warehouse.id_for_label }}" class="form-label">
+                                Warehouse
+                            </label>
+
+                            {{ sale_form.warehouse }}
+
+                            {% for error in sale_form.warehouse.errors %}
+                                <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="col-md-4 mb-3">
+                            <label for="{{ sale_form.sale_date.id_for_label }}" class="form-label">
+                                Sale Date
+                            </label>
+
+                            {{ sale_form.sale_date }}
+
+                            {% for error in sale_form.sale_date.errors %}
+                                <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="col-md-4 mb-3">
+                            <label for="{{ sale_form.discount.id_for_label }}" class="form-label">
+                                Discount
+                            </label>
+
+                            {{ sale_form.discount }}
+
+                            {% for error in sale_form.discount.errors %}
+                                <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- PRODUCT FORMSET -->
                 {{ item_formset.management_form }}
 
                 {% for error in item_formset.non_form_errors %}
@@ -58,8 +105,10 @@
                 {% endfor %}
 
                 <div id="product-forms">
+
                     {% for form in item_formset %}
                         <div class="sale-item-row border rounded p-3 mb-3">
+
                             <h6>Product {{ forloop.counter }}</h6>
 
                             {% for hidden in form.hidden_fields %}
@@ -68,6 +117,7 @@
 
                             {% for field in form.visible_fields %}
                                 <div class="mb-3">
+
                                     <label class="form-label" for="{{ field.id_for_label }}">
                                         {{ field.label }}
                                     </label>
@@ -77,10 +127,13 @@
                                     {% for error in field.errors %}
                                         <div class="text-danger small">{{ error }}</div>
                                     {% endfor %}
+
                                 </div>
                             {% endfor %}
+
                         </div>
                     {% endfor %}
+
                 </div>
             </div>
         </div>
@@ -98,8 +151,12 @@
     </form>
 </div>
 
+
+<!-- EMPTY PRODUCT FORM -->
 <template id="empty-product-form">
+
     <div class="sale-item-row border rounded p-3 mb-3">
+
         <h6>New Product</h6>
 
         {% for hidden in item_formset.empty_form.hidden_fields %}
@@ -108,51 +165,279 @@
 
         {% for field in item_formset.empty_form.visible_fields %}
             <div class="mb-3">
+
                 <label class="form-label" for="{{ field.id_for_label }}">
                     {{ field.label }}
                 </label>
 
                 {{ field }}
+
             </div>
         {% endfor %}
+
     </div>
+
 </template>
+
 
 <script>
 document.addEventListener("DOMContentLoaded", function () {
 
+    const variantUrl = "{% url 'products:product_variant_options' %}";
+
+
+    // PRODUCT SEARCH
     function initializeProductSearch(element) {
+
         $(element).select2({
             width: "100%",
             placeholder: "Search by product name, SKU or barcode",
             allowClear: true,
             minimumInputLength: 2,
+
             ajax: {
                 url: $(element).data("ajax-url"),
                 dataType: "json",
                 delay: 300,
+
                 data: function (params) {
                     return {
                         q: params.term,
                         page: params.page || 1
                     };
                 },
+
                 processResults: function (data) {
                     return data;
                 },
+
                 cache: true
             }
         });
     }
 
-    $(".js-product-search").each(function () {
-        initializeProductSearch(this);
-    });
 
+    // AUTOMATIC VARIANT AND PRICE LOADING
+    function initializeVariantSelect(row) {
+
+        const productSelect = row.querySelector(".js-product-search");
+        const variantSelect = row.querySelector(".js-variant-select");
+        const priceInput = row.querySelector('input[name$="-unit_price"]');
+
+        if (!productSelect || !variantSelect || !priceInput) {
+            return;
+        }
+
+
+        function resetVariant(message) {
+
+            variantSelect.innerHTML = "";
+
+            variantSelect.add(
+                new Option(message, "", true, true)
+            );
+
+            variantSelect.disabled = true;
+        }
+
+
+        function updatePrice(price) {
+
+            if (price !== null && price !== undefined) {
+                priceInput.value = price;
+            }
+        }
+
+
+        function loadVariants(productId, preservePrice = false) {
+
+            if (!productId) {
+                resetVariant("Select product first");
+                priceInput.value = "";
+                return;
+            }
+
+            const previouslySelectedVariant = variantSelect.value;
+
+            resetVariant("Loading variants...");
+
+            fetch(
+                variantUrl + "?product_id=" + encodeURIComponent(productId),
+                {
+                    headers: {
+                        "X-Requested-With": "XMLHttpRequest"
+                    }
+                }
+            )
+
+            .then(response => {
+
+                if (!response.ok) {
+                    throw new Error("Unable to load product details.");
+                }
+
+                return response.json();
+            })
+
+            .then(data => {
+
+                variantSelect.innerHTML = "";
+
+                const hasVariants = data.variants.length > 0;
+
+                variantSelect.add(
+                    new Option(
+                        hasVariants ? "Select variant" : "No variants available",
+                        ""
+                    )
+                );
+
+                data.variants.forEach(variant => {
+
+                    variantSelect.add(
+                        new Option(
+                            variant.text,
+                            variant.id
+                        )
+                    );
+
+                });
+
+                variantSelect.disabled = !hasVariants;
+
+                // Restore selected variant after form validation errors.
+                if (previouslySelectedVariant) {
+
+                    const exists = Array.from(variantSelect.options).some(
+                        option => option.value === previouslySelectedVariant
+                    );
+
+                    if (exists) {
+                        variantSelect.value = previouslySelectedVariant;
+                    }
+                }
+
+                $(variantSelect).trigger("change.select2");
+
+                if (variantSelect.value) {
+
+                    const selectedVariant = data.variants.find(
+                        variant => String(variant.id) === variantSelect.value
+                    );
+
+                    if (selectedVariant && !preservePrice) {
+                        updatePrice(selectedVariant.selling_price);
+                    }
+
+                } else if (!hasVariants && !preservePrice) {
+
+                    // Product without variants.
+                    updatePrice(data.product_selling_price);
+
+                }
+
+            })
+
+            .catch(error => {
+
+                console.error(error);
+                resetVariant("Unable to load variants");
+
+            });
+        }
+
+
+        // Product selection changes.
+        $(productSelect)
+            .off("change.saleVariant")
+            .on("change.saleVariant", function () {
+
+                priceInput.value = "";
+
+                loadVariants(this.value, false);
+
+            });
+
+
+        // Variant selection changes.
+        $(variantSelect)
+            .off("change.salePrice")
+            .on("change.salePrice", function () {
+
+                if (!this.value) {
+                    return;
+                }
+
+                const selectedOption = this.options[this.selectedIndex];
+
+                const variantId = selectedOption.value;
+
+                if (!variantId) {
+                    return;
+                }
+
+                fetch(
+                    variantUrl + "?product_id=" +
+                    encodeURIComponent(productSelect.value)
+                )
+
+                .then(response => response.json())
+
+                .then(data => {
+
+                    const selectedVariant = data.variants.find(
+                        variant => String(variant.id) === String(variantId)
+                    );
+
+                    if (selectedVariant) {
+                        updatePrice(selectedVariant.selling_price);
+                    }
+
+                })
+
+                .catch(error => {
+                    console.error(error);
+                });
+
+            });
+
+
+        // Restore existing form values after validation errors.
+        if (productSelect.value) {
+            loadVariants(productSelect.value, true);
+        } else {
+            resetVariant("Select product first");
+        }
+
+    }
+
+
+    // INITIALIZE PRODUCT ROW
+    function initializeRow(row) {
+
+        $(row).find(".js-product-search").each(function () {
+
+            if (!$(this).hasClass("select2-hidden-accessible")) {
+                initializeProductSearch(this);
+            }
+
+        });
+
+        initializeVariantSelect(row);
+
+    }
+
+
+    // INITIAL ROWS
+    document.querySelectorAll(".sale-item-row").forEach(initializeRow);
+
+
+    // ADD ANOTHER PRODUCT
     const addButton = document.getElementById("add-product");
     const productForms = document.getElementById("product-forms");
     const totalForms = document.getElementById("id_form-TOTAL_FORMS");
     const emptyTemplate = document.getElementById("empty-product-form");
+
 
     addButton.addEventListener("click", function () {
 
@@ -167,19 +452,23 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const newRow = productForms.lastElementChild;
 
-        $(newRow).find(".js-product-search").each(function () {
-            initializeProductSearch(this);
-        });
+        initializeRow(newRow);
 
         totalForms.value = formIndex + 1;
+
     });
 
 });
 </script>
 
-<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
+
+<link
+    href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css"
+    rel="stylesheet"
+>
 
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 
 {% endblock %}

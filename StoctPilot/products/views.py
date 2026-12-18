@@ -741,3 +741,51 @@ def product_variant_delete(request, pk):
         "products:product_detail",
         pk=product_id
     )
+
+
+
+@login_required
+def product_variant_options(request):
+    business = get_user_business(request.user)
+    product_id = request.GET.get("product_id")
+
+    if not product_id:
+        return JsonResponse({
+            "product_selling_price": None,
+            "variants": [],
+        })
+
+    product = Product.objects.filter(
+        id=product_id,
+        business=business,
+        is_active=True,
+    ).first()
+
+    if not product:
+        return JsonResponse({
+            "product_selling_price": None,
+            "variants": [],
+        }, status=404)
+
+    variants = ProductVariant.objects.filter(
+        business=business,
+        product=product,
+        is_active=True,
+    ).order_by("name")
+
+    data = [
+        {
+            "id": variant.id,
+            "name": variant.name,
+            "sku": variant.sku,
+            "text": f"{variant.name} — SKU: {variant.sku}",
+            "selling_price": str(variant.effective_selling_price),
+        }
+        for variant in variants
+    ]
+
+    return JsonResponse({
+        "product_selling_price": str(product.selling_price),
+        "variants": data,
+    })
+
