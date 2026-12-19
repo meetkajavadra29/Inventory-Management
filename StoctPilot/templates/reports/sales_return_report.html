@@ -1,0 +1,290 @@
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4 mb-5">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2>Sales Return Report</h2>
+            <p class="text-muted mb-0">
+                Overview of customer returns and refunds
+            </p>
+        </div>
+
+        <button onclick="window.print()" class="btn btn-outline-primary">
+            <i class="bi bi-printer"></i> Print Report
+        </button>
+    </div>
+
+    <!-- Return Summary -->
+    <h5 class="mb-3">Return Summary</h5>
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-4 col-lg-2">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Total Returns</p>
+                    <h3>{{ total_returns }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4 col-lg-2">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Pending</p>
+                    <h3 class="text-warning">{{ pending_returns }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4 col-lg-2">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Received</p>
+                    <h3 class="text-info">{{ received_returns }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4 col-lg-2">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Approved</p>
+                    <h3 class="text-success">{{ approved_returns }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4 col-lg-2">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Rejected</p>
+                    <h3 class="text-danger">{{ rejected_returns }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4 col-lg-2">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Cancelled</p>
+                    <h3>{{ cancelled_returns }}</h3>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Quantity and Refund Summary -->
+    <h5 class="mb-3">Quantity & Refund Summary</h5>
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Requested Quantity</p>
+                    <h3>{{ total_requested_quantity }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Approved Quantity</p>
+                    <h3 class="text-success">{{ total_approved_quantity }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Total Refund Recorded</p>
+                    <h3 class="text-primary">
+                        ₹{{ total_refund_amount|floatformat:2 }}
+                    </h3>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Product-wise Analysis -->
+    <div class="card shadow-sm">
+        <div class="card-header bg-body">
+            <h5 class="mb-0">Product-wise Return Analysis</h5>
+        </div>
+
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover table-striped mb-0">
+
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Product</th>
+                            <th>Variant</th>
+                            <th>Return Requests</th>
+                            <th>Requested Qty</th>
+                            <th>Approved Qty</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for item in product_returns %}
+                        <tr>
+                            <td>{{ forloop.counter }}</td>
+
+                            <td>
+                                {{ item.sale_item__product__name }}
+                            </td>
+
+                            <td>
+                                {{ item.sale_item__variant__name|default:"-" }}
+                            </td>
+
+                            <td>{{ item.return_count }}</td>
+
+                            <td>{{ item.requested_quantity }}</td>
+
+                            <td>{{ item.approved_quantity }}</td>
+                        </tr>
+
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-4">
+                                No sales return records found.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+
+<style>
+    @page {
+        size: A4 portrait;
+        margin: 12mm;
+    }
+    
+    @media print {
+    
+        html, body {
+            width: 100%;
+            margin: 0 !important;
+            padding: 0 !important;
+            font-size: 10px !important;
+            color: #000 !important;
+            background: #fff !important;
+        }
+    
+        .navbar,
+        footer,
+        button,
+        .btn {
+            display: none !important;
+        }
+    
+        .container {
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+    
+        h2 {
+            font-size: 22px !important;
+            margin-bottom: 4px !important;
+        }
+    
+        h5 {
+            font-size: 14px !important;
+            margin-bottom: 8px !important;
+        }
+    
+        .row {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            margin-left: -5px !important;
+            margin-right: -5px !important;
+            gap: 0 !important;
+        }
+    
+        .row > div {
+            padding: 5px !important;
+            flex: 0 0 33.333333% !important;
+            width: 33.333333% !important;
+            max-width: 33.333333% !important;
+        }
+    
+        .card {
+            box-shadow: none !important;
+            border: 1px solid #ccc !important;
+            border-radius: 5px !important;
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+        }
+    
+        .card-body {
+            padding: 10px !important;
+        }
+    
+        .card-body h3 {
+            font-size: 18px !important;
+            margin-bottom: 0 !important;
+        }
+    
+        .card-body p {
+            font-size: 10px !important;
+            margin-bottom: 4px !important;
+        }
+    
+        .card-header {
+            padding: 8px 10px !important;
+        }
+    
+        table {
+            width: 100% !important;
+            font-size: 10px !important;
+            border-collapse: collapse !important;
+        }
+    
+        table th,
+        table td {
+            padding: 8px !important;
+            border: 1px solid #ccc !important;
+        }
+    
+        thead {
+            display: table-header-group;
+        }
+    
+        tr {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+        }
+    
+        .table-responsive {
+            overflow: visible !important;
+        }
+    
+        .text-muted {
+            color: #555 !important;
+        }
+    
+    }
+    </style>
+    
+
+{% endblock %}
