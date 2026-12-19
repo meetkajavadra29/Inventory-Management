@@ -1,0 +1,170 @@
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4 mb-5">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2>Create Sales Return</h2>
+            <p class="text-muted mb-0">
+                Create a customer return request.
+            </p>
+        </div>
+
+        <a href="{% url 'sales_return_list' %}"
+           class="btn btn-outline-secondary">
+            Back to Returns
+        </a>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+
+            <form method="post">
+                {% csrf_token %}
+
+                <h5 class="mb-3">Return Information</h5>
+
+                <div class="mb-3">
+                    <label class="form-label">Original Invoice</label>
+                    {{ sale_form.sale }}
+                    {% for error in sale_form.sale.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label">Reason for Return</label>
+                    {{ sale_form.reason }}
+                    {% for error in sale_form.reason.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                {% if item_formset %}
+                    <hr>
+
+                    <h5 class="mb-3">Invoice Products</h5>
+
+                    {{ item_formset.management_form }}
+
+                    {% if item_formset.non_form_errors %}
+                        <div class="alert alert-danger">
+                            {{ item_formset.non_form_errors }}
+                        </div>
+                    {% endif %}
+
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover align-middle">
+
+                            <thead class="table-light">
+                                <tr>
+                                    <th style="width: 50%;">Product</th>
+                                    <th class="text-center">Sold Quantity</th>
+                                    <th style="width: 25%;">Return Quantity</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                {% for form in item_formset %}
+                                    {% with sale_item=form.initial.sale_item %}
+                                    <tr>
+                                        <td>
+                                            {% for item in sale_items %}
+                                                {% if item.pk == sale_item %}
+                                                    <strong>{{ item.product.name }}</strong>
+
+                                                    {% if item.variant %}
+                                                        <br>
+                                                        <small class="text-muted">
+                                                            {{ item.variant.name }}
+                                                        </small>
+                                                    {% endif %}
+                                                {% endif %}
+                                            {% endfor %}
+
+                                            {{ form.sale_item }}
+
+                                            {% for error in form.sale_item.errors %}
+                                                <div class="text-danger small">
+                                                    {{ error }}
+                                                </div>
+                                            {% endfor %}
+                                        </td>
+
+                                        <td class="text-center fw-semibold">
+                                            {% for item in sale_items %}
+                                                {% if item.pk == sale_item %}
+                                                    {{ item.quantity }}
+                                                {% endif %}
+                                            {% endfor %}
+                                        </td>
+
+                                        <td>
+                                            {{ form.requested_quantity }}
+
+                                            {% for error in form.requested_quantity.errors %}
+                                                <div class="text-danger small">
+                                                    {{ error }}
+                                                </div>
+                                            {% endfor %}
+                                        </td>
+                                    </tr>
+                                    {% endwith %}
+                                {% endfor %}
+                            </tbody>
+
+                        </table>
+                    </div>
+
+                    <div class="alert alert-info">
+                        Submitting creates a Pending return request.
+                        Stock is restored only after the returned goods
+                        are received and approved by an administrator.
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">
+                        Submit Return Request
+                    </button>
+
+                {% else %}
+
+                    <div class="alert alert-info">
+                        Select an original invoice, enter the reason,
+                        and click Load Invoice Products.
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">
+                        Load Invoice Products
+                    </button>
+
+                {% endif %}
+
+            </form>
+
+        </div>
+    </div>
+
+</div>
+
+<link
+    href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css"
+    rel="stylesheet"
+/>
+
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+<script>
+    $(document).ready(function () {
+        $(".select2-invoice").select2({
+            placeholder: "Search invoice number...",
+            allowClear: true,
+            width: "100%"
+        });
+    });
+</script>
+
+{% endblock %}

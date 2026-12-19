@@ -12,8 +12,19 @@ from django.views.decorators.http import require_POST
 from core.permissions import get_user_business
 from customers.models import Customer
 from inventory.models import Stock, StockMovement
-from .models import Sale, SaleItem
-from .forms import SaleForm, SaleItemFormSet
+from .models import (
+    Sale,
+    SaleItem,
+    SalesReturn,
+    SalesReturnItem,
+)
+from .forms import (
+    SaleForm,
+    SaleItemFormSet,
+    SalesReturnForm,
+    SalesReturnItemFormSet,
+    SalesReturnApprovalItemFormSet,
+)
 from io import BytesIO
 from xml.sax.saxutils import escape
 
@@ -65,6 +76,7 @@ def sale_list(request):
     }
 
     return render(request, "sales/sale_list.html", context)
+
 
 
 @login_required
@@ -145,6 +157,7 @@ def sale_create(request):
                     )
 
                     line_subtotal = unit_price * quantity
+
                     line_tax = (
                         line_subtotal * tax_rate / Decimal("100")
                     ).quantize(Decimal("0.01"))
@@ -199,6 +212,7 @@ def sale_create(request):
     }
 
     return render(request, "sales/sale_form.html", context)
+
 
 
 @login_required
@@ -644,3 +658,608 @@ def sale_download_pdf(request, sale_id):
     )
 
     return response
+
+
+@login_required
+def sales_return_create(request):
+    business = get_user_business(request.user)
+
+    sale_form = SalesReturnForm(
+        request.POST or None,
+        business=business,
+    )
+
+    selected_sale = None
+    item_formset = None
+
+    if request.method == "POST":
+
+        if sale_form.is_valid():
+
+            selected_sale = sale_form.cleaned_data["sale"]
+
+            with transaction.atomic():
+
+                sale = get_object_or_404(
+                    Sale.objects.select_for_update(),
+                    pk=selected_sale.pk,
+                    business=business,
+                    status__in=[
+                        Sale.Status.CONFIRMED,
+                        Sale.Status.COMPLETED,
+                    ],
+                )
+
+                selected_sale = sale
+
+                sale_items = list(
+                    SaleItem.objects.filter(
+                        sale=sale,
+                    ).select_related(
+                        "product",
+                        "variant",
+                    )
+                )
+
+                # First submission: load invoice products.
+                if "items-TOTAL_FORMS" not in request.POST:
+
+                    item_initial = [
+                        {"sale_item": item.pk}
+                        for item in sale_items
+                    ]
+
+                    item_formset = SalesReturnItemFormSet(
+                        prefix="items",
+                        initial=item_initial,
+                        form_kwargs={"sale": sale},
+                    )
+
+                    return render(
+                        request,
+                        "sales/sales_return_form.html",
+                        {
+                            "sale_form": sale_form,
+                            "selected_sale": selected_sale,
+                            "item_formset": item_formset,
+                            "sale_items": sale_items,
+                        },
+                    )
+
+                # Submission of return quantities.
+                item_formset = SalesReturnItemFormSet(
+                    request.POST,
+                    prefix="items",
+                    form_kwargs={"sale": sale},
+                )
+
+                if item_formset.is_valid():
+
+                    reserved_quantities = {}
+
+                    existing_items = (
+                        SalesReturnItem.objects.filter(
+                            sale_item__sale=sale,
+                        ).select_related("sales_return")
+                    )
+
+                    for existing in existing_items:
+
+                        status = existing.sales_return.status
+
+                        if status == SalesReturn.Status.APPROVED:
+                            reserved_quantity = existing.approved_quantity
+
+                        elif status in [
+                            SalesReturn.Status.PENDING,
+                            SalesReturn.Status.RECEIVED,
+                        ]:
+                            reserved_quantity = existing.requested_quantity
+
+                        else:
+                            continue
+
+                        reserved_quantities[existing.sale_item_id] = (
+                            reserved_quantities.get(
+                                existing.sale_item_id, 0
+                            ) + reserved_quantity
+                        )
+
+                    seen_items = set()
+                    has_errors = False
+
+                    for item_form in item_formset:
+
+                        if not item_form.cleaned_data:
+                            continue
+
+                        sale_item = item_form.cleaned_data["sale_item"]
+
+                        requested_quantity = (
+                            item_form.cleaned_data["requested_quantity"]
+                        )
+
+                        if sale_item.pk in seen_items:
+                            item_form.add_error(
+                                "sale_item",
+                                "This product is already added.",
+                            )
+                            has_errors = True
+                            continue
+
+                        seen_items.add(sale_item.pk)
+
+                        remaining_quantity = (
+                            sale_item.quantity
+                            - reserved_quantities.get(sale_item.pk, 0)
+                        )
+
+                        if requested_quantity > remaining_quantity:
+                            item_form.add_error(
+                                "requested_quantity",
+                                f"Only {remaining_quantity} more "
+                                "unit(s) can be returned.",
+                            )
+                            has_errors = True
+
+                    if not has_errors:
+
+                        return_number = (
+                            f"RET-{timezone.now():%Y%m%d}-"
+                            f"{uuid4().hex[:8].upper()}"
+                        )
+
+                        sales_return = SalesReturn.objects.create(
+                            business=business,
+                            sale=sale,
+                            return_number=return_number,
+                            reason=sale_form.cleaned_data["reason"],
+                            status=SalesReturn.Status.PENDING,
+                            created_by=request.user,
+                        )
+
+                        for item_form in item_formset:
+
+                            if not item_form.cleaned_data:
+                                continue
+
+                            sale_item = item_form.cleaned_data["sale_item"]
+
+                            SalesReturnItem.objects.create(
+                                sales_return=sales_return,
+                                sale_item=sale_item,
+                                requested_quantity=(
+                                    item_form.cleaned_data[
+                                        "requested_quantity"
+                                    ]
+                                ),
+                                approved_quantity=0,
+                                unit_refund_amount=sale_item.unit_price,
+                                refund_amount=Decimal("0.00"),
+                            )
+
+                        messages.success(
+                            request,
+                            f"Return request {return_number} created "
+                            "successfully. Awaiting item receipt.",
+                        )
+
+                        return redirect(
+                            "sales_return_detail",
+                            return_id=sales_return.pk,
+                        )
+
+    else:
+
+        selected_sale_id = request.GET.get("sale")
+
+        if selected_sale_id:
+
+            selected_sale = Sale.objects.filter(
+                pk=selected_sale_id,
+                business=business,
+                status__in=[
+                    Sale.Status.CONFIRMED,
+                    Sale.Status.COMPLETED,
+                ],
+            ).first()
+
+            if selected_sale:
+
+                sale_items = list(
+                    SaleItem.objects.filter(
+                        sale=selected_sale,
+                    ).select_related(
+                        "product",
+                        "variant",
+                    )
+                )
+
+                sale_form = SalesReturnForm(
+                    business=business,
+                    initial={"sale": selected_sale},
+                )
+
+                item_initial = [
+                    {"sale_item": item.pk}
+                    for item in sale_items
+                ]
+
+                item_formset = SalesReturnItemFormSet(
+                    prefix="items",
+                    initial=item_initial,
+                    form_kwargs={"sale": selected_sale},
+                )
+
+    context = {
+        "sale_form": sale_form,
+        "selected_sale": selected_sale,
+        "item_formset": item_formset,
+        "sale_items": (
+            list(
+                SaleItem.objects.filter(
+                    sale=selected_sale,
+                ).select_related("product", "variant")
+            )
+            if selected_sale else []
+        ),
+    }
+
+    return render(
+        request,
+        "sales/sales_return_form.html",
+        context,
+    )
+
+
+
+@login_required
+def sales_return_list(request):
+    business = get_user_business(request.user)
+
+    returns = SalesReturn.objects.filter(
+        business=business
+    ).select_related(
+        "sale",
+        "sale__customer",
+        "sale__warehouse",
+        "created_by",
+    ).order_by("-created_at")
+
+    search = request.GET.get("q", "").strip()
+    status = request.GET.get("status", "").strip()
+
+    if search:
+        returns = returns.filter(
+            Q(return_number__icontains=search)
+            | Q(sale__invoice_number__icontains=search)
+            | Q(sale__customer__name__icontains=search)
+            | Q(sale__customer__phone__icontains=search)
+        )
+
+    valid_statuses = [
+        choice[0] for choice in SalesReturn.Status.choices
+    ]
+
+    if status in valid_statuses:
+        returns = returns.filter(status=status)
+
+    paginator = Paginator(returns, 15)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    context = {
+        "page_obj": page_obj,
+        "search": search,
+        "selected_status": status,
+        "status_choices": SalesReturn.Status.choices,
+    }
+
+    return render(
+        request,
+        "sales/sales_return_list.html",
+        context,
+    )
+
+
+@login_required
+def sales_return_detail(request, return_id):
+    business = get_user_business(request.user)
+
+    sales_return = get_object_or_404(
+        SalesReturn.objects.select_related(
+            "sale",
+            "sale__customer",
+            "sale__warehouse",
+            "created_by",
+            "received_by",
+            "approved_by",
+        ),
+        pk=return_id,
+        business=business,
+    )
+
+    items = list(
+        sales_return.items.select_related(
+            "sale_item",
+            "sale_item__product",
+            "sale_item__variant",
+        ).order_by("pk")
+    )
+
+    approval_formset = None
+
+    if (
+        sales_return.status == SalesReturn.Status.RECEIVED
+        and getattr(request.user, "role", None) == "ADMIN"
+    ):
+        approval_initial = [
+            {
+                "return_item": item.pk,
+                "approved_quantity": item.requested_quantity,
+            }
+            for item in items
+        ]
+
+        approval_formset = SalesReturnApprovalItemFormSet(
+            prefix="approval",
+            initial=approval_initial,
+            form_kwargs={
+                "sales_return": sales_return,
+            },
+        )
+
+    return render(
+        request,
+        "sales/sales_return_detail.html",
+        {
+            "sales_return": sales_return,
+            "items": items,
+            "approval_formset": approval_formset,
+        },
+    )
+
+
+@login_required
+@require_POST
+def sales_return_receive(request, return_id):
+    business = get_user_business(request.user)
+
+    with transaction.atomic():
+        sales_return = get_object_or_404(
+            SalesReturn.objects.select_for_update(),
+            pk=return_id,
+            business=business,
+        )
+
+        if sales_return.status != SalesReturn.Status.PENDING:
+            messages.error(
+                request,
+                "Only pending returns can be marked as received.",
+            )
+            return redirect(
+                "sales_return_detail",
+                return_id=sales_return.pk,
+            )
+
+        sales_return.status = SalesReturn.Status.RECEIVED
+        sales_return.received_by = request.user
+        sales_return.received_at = timezone.now()
+
+        sales_return.save(
+            update_fields=[
+                "status",
+                "received_by",
+                "received_at",
+            ]
+        )
+
+    messages.success(
+        request,
+        "Returned items marked as received. Awaiting admin approval.",
+    )
+
+    return redirect(
+        "sales_return_detail",
+        return_id=sales_return.pk,
+    )
+
+
+
+@login_required
+@require_POST
+def sales_return_approve(request, return_id):
+    # Only administrators can approve sales returns.
+    if getattr(request.user, "role", None) != "ADMIN":
+        messages.error(
+            request,
+            "You do not have permission to approve sales returns.",
+        )
+        return redirect("sales_return_list")
+
+    business = get_user_business(request.user)
+
+    with transaction.atomic():
+
+        sales_return = get_object_or_404(
+            SalesReturn.objects.select_for_update().select_related(
+                "sale",
+                "sale__warehouse",
+            ),
+            pk=return_id,
+            business=business,
+        )
+
+        if sales_return.status != SalesReturn.Status.RECEIVED:
+            messages.error(
+                request,
+                "Only received returns can be approved.",
+            )
+            return redirect(
+                "sales_return_detail",
+                return_id=sales_return.pk,
+            )
+
+        return_items = list(
+            SalesReturnItem.objects.filter(
+                sales_return=sales_return,
+            ).select_related(
+                "sale_item",
+                "sale_item__product",
+                "sale_item__variant",
+            ).order_by("pk")
+        )
+
+        # Provide one form for every returned product.
+        approval_initial = [
+            {
+                "return_item": item.pk,
+                "approved_quantity": item.requested_quantity,
+            }
+            for item in return_items
+        ]
+
+        formset = SalesReturnApprovalItemFormSet(
+            request.POST,
+            prefix="approval",
+            initial=approval_initial,
+            form_kwargs={
+                "sales_return": sales_return,
+            },
+        )
+
+        if not formset.is_valid():
+            messages.error(
+                request,
+                "Please correct the approval quantities and try again.",
+            )
+            return redirect(
+                "sales_return_detail",
+                return_id=sales_return.pk,
+            )
+
+        submitted_items = {}
+
+        for form in formset:
+            return_item = form.cleaned_data["return_item"]
+            approved_quantity = form.cleaned_data["approved_quantity"]
+
+            if return_item.pk in submitted_items:
+                messages.error(
+                    request,
+                    "Duplicate return item submitted.",
+                )
+                return redirect(
+                    "sales_return_detail",
+                    return_id=sales_return.pk,
+                )
+
+            submitted_items[return_item.pk] = approved_quantity
+
+        expected_item_ids = {
+            item.pk for item in return_items
+        }
+
+        if set(submitted_items) != expected_item_ids:
+            messages.error(
+                request,
+                "All return items must be included in the approval.",
+            )
+            return redirect(
+                "sales_return_detail",
+                return_id=sales_return.pk,
+            )
+
+        total_refund = Decimal("0.00")
+
+        for return_item in return_items:
+
+            approved_quantity = submitted_items[return_item.pk]
+
+            if approved_quantity > return_item.requested_quantity:
+                messages.error(
+                    request,
+                    "Approved quantity cannot exceed requested quantity.",
+                )
+                return redirect(
+                    "sales_return_detail",
+                    return_id=sales_return.pk,
+                )
+
+            sale_item = return_item.sale_item
+
+            # Restore only the approved quantity.
+            if approved_quantity > 0:
+
+                stock, created = (
+                    Stock.objects.select_for_update().get_or_create(
+                        warehouse=sales_return.sale.warehouse,
+                        product=sale_item.product,
+                        variant=sale_item.variant,
+                        defaults={
+                            "quantity": 0,
+                        },
+                    )
+                )
+
+                stock_before = stock.quantity
+                stock.quantity += approved_quantity
+
+                stock.save(update_fields=["quantity"])
+
+                StockMovement.objects.create(
+                    business=business,
+                    warehouse=sales_return.sale.warehouse,
+                    product=sale_item.product,
+                    variant=sale_item.variant,
+                    movement_type=StockMovement.MovementType.IN,
+                    quantity=approved_quantity,
+                    stock_before=stock_before,
+                    stock_after=stock.quantity,
+                    reference_type=StockMovement.ReferenceType.SALE_RETURN,
+                    reference_id=sales_return.pk,
+                    notes=(
+                        f"Approved sales return "
+                        f"{sales_return.return_number}"
+                    ),
+                    created_by=request.user,
+                )
+
+            return_item.approved_quantity = approved_quantity
+
+            return_item.refund_amount = (
+                return_item.unit_refund_amount * approved_quantity
+            )
+
+            return_item.save(
+                update_fields=[
+                    "approved_quantity",
+                    "refund_amount",
+                ]
+            )
+
+            total_refund += return_item.refund_amount
+
+        sales_return.status = SalesReturn.Status.APPROVED
+        sales_return.approved_by = request.user
+        sales_return.approved_at = timezone.now()
+        sales_return.refund_amount = total_refund
+
+        sales_return.save(
+            update_fields=[
+                "status",
+                "approved_by",
+                "approved_at",
+                "refund_amount",
+            ]
+        )
+
+    messages.success(
+        request,
+        "Return approved successfully. Approved quantities have been "
+        "restored to warehouse stock and recorded in movement history.",
+    )
+
+    return redirect(
+        "sales_return_detail",
+        return_id=sales_return.pk,
+    )

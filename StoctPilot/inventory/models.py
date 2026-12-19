@@ -111,8 +111,10 @@ class StockMovement(models.Model):
     class ReferenceType(models.TextChoices):
         PURCHASE = "PURCHASE", "Purchase"
         SALE = "SALE", "Sale"
+        SALE_RETURN = "SALE_RETURN", "Sales Return"
         ADJUSTMENT = "ADJUSTMENT", "Manual Adjustment"
         TRANSFER = "TRANSFER", "Warehouse Transfer"
+       
 
     business = models.ForeignKey(
         "businesses.Business",

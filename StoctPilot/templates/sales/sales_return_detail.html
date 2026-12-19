@@ -1,0 +1,247 @@
+ 
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4 mb-5">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2>Return Details</h2>
+            <p class="text-muted mb-0">{{ sales_return.return_number }}</p>
+        </div>
+
+        <a href="{% url 'sales_return_list' %}" class="btn btn-outline-secondary">
+            Back to Returns
+        </a>
+    </div>
+
+    <!-- Return Information -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <h5 class="mb-3">Return Information</h5>
+
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <strong>Return Number</strong>
+                    <p>{{ sales_return.return_number }}</p>
+                </div>
+                <div class="col-md-4">
+                    <strong>Original Invoice</strong>
+                    <p>{{ sales_return.sale.invoice_number }}</p>
+                </div>
+                <div class="col-md-4">
+                    <strong>Return Date</strong>
+                    <p>{{ sales_return.created_at|date:"d M Y, h:i A" }}</p>
+                </div>
+                <div class="col-md-4">
+                    <strong>Customer</strong>
+                    <p>{{ sales_return.sale.customer.name }}</p>
+                </div>
+                <div class="col-md-4">
+                    <strong>Phone</strong>
+                    <p>{{ sales_return.sale.customer.phone }}</p>
+                </div>
+                <div class="col-md-4">
+                    <strong>Warehouse</strong>
+                    <p>{{ sales_return.sale.warehouse.name }}</p>
+                </div>
+                <div class="col-md-4">
+                    <strong>Status</strong>
+                    <p>
+                        {% if sales_return.status == "APPROVED" %}
+                            <span class="badge bg-success">Approved</span>
+                        {% elif sales_return.status == "RECEIVED" %}
+                            <span class="badge bg-info text-dark">Received</span>
+                        {% elif sales_return.status == "REJECTED" %}
+                            <span class="badge bg-danger">Rejected</span>
+                        {% elif sales_return.status == "CANCELLED" %}
+                            <span class="badge bg-secondary">Cancelled</span>
+                        {% else %}
+                            <span class="badge bg-warning text-dark">Pending</span>
+                        {% endif %}
+                    </p>
+                </div>
+                <div class="col-md-8">
+                    <strong>Reason for Return</strong>
+                    <p>{{ sales_return.reason }}</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Returned Products -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <h5 class="mb-3">Returned Products</h5>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Product</th>
+                            <th>Variant</th>
+                            <th>Sold Quantity</th>
+                            <th>Requested Return</th>
+                            <th>Approved Quantity</th>
+                            <th>Condition</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in items %}
+                        <tr>
+                            <td>{{ item.sale_item.product.name }}</td>
+                            <td>
+                                {% if item.sale_item.variant %}
+                                    {{ item.sale_item.variant.name }}
+                                {% else %}
+                                    -
+                                {% endif %}
+                            </td>
+                            <td>{{ item.sale_item.quantity }}</td>
+                            <td>{{ item.requested_quantity }}</td>
+                            <td>{{ item.approved_quantity }}</td>
+                            <td>{{ item.get_condition_display }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center text-muted">
+                                No returned products found.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Receipt Information -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <h5>Receipt Information</h5>
+
+            <p>
+                <strong>Received By:</strong>
+                {{ sales_return.received_by|default:"Not received yet" }}
+            </p>
+
+            <p>
+                <strong>Received At:</strong>
+                {% if sales_return.received_at %}
+                    {{ sales_return.received_at|date:"d M Y, h:i A" }}
+                {% else %}
+                    Not received yet
+                {% endif %}
+            </p>
+
+            <p class="mb-0">
+                <strong>Refund Amount:</strong>
+                ₹{{ sales_return.refund_amount|floatformat:2 }}
+            </p>
+        </div>
+    </div>
+
+    <!-- Confirm Physical Receipt -->
+    {% if sales_return.status == "PENDING" %}
+    <div class="alert alert-warning">
+        Confirm only after the physical returned products have arrived.
+        This action does not restore stock.
+    </div>
+
+    <form method="post"
+          action="{% url 'sales_return_receive' sales_return.pk %}"
+          onsubmit="return confirm('Confirm that the returned items have physically arrived?');">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-success">
+            Confirm Items Received
+        </button>
+    </form>
+
+    {% elif sales_return.status == "RECEIVED" %}
+        {% if user.role == "ADMIN" %}
+        <!-- Admin Approval -->
+        <div class="card shadow-sm border-primary mt-4">
+            <div class="card-body">
+                <h5 class="mb-2">Administrator Approval</h5>
+                <p class="text-muted">
+                    Enter the quantity accepted after inspecting each returned product.
+                    Enter 0 if the product is damaged or cannot be accepted.
+                </p>
+
+                <form method="post"
+                      action="{% url 'sales_return_approve' sales_return.pk %}"
+                      onsubmit="return confirm('Approve these returned quantities and restore the approved stock?');">
+                    {% csrf_token %}
+                    {{ approval_formset.management_form }}
+
+                    {% if approval_formset.non_form_errors %}
+                        <div class="alert alert-danger">
+                            {{ approval_formset.non_form_errors }}
+                        </div>
+                    {% endif %}
+
+                    <div class="table-responsive">
+                        <table class="table table-bordered align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Product</th>
+                                    <th>Requested Quantity</th>
+                                    <th>Approved Quantity</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for form in approval_formset %}
+                                <tr>
+                                    <td>
+                                        {{ form.return_item }}
+                                        {% for item in items %}
+                                            {% if item.pk == form.initial.return_item %}
+                                                {{ item.sale_item.product.name }}
+                                                {% if item.sale_item.variant %}
+                                                    - {{ item.sale_item.variant.name }}
+                                                {% endif %}
+                                            {% endif %}
+                                        {% endfor %}
+                                        {% for error in form.return_item.errors %}
+                                            <div class="text-danger small">{{ error }}</div>
+                                        {% endfor %}
+                                    </td>
+                                    <td>
+                                        {% for item in items %}
+                                            {% if item.pk == form.initial.return_item %}
+                                                {{ item.requested_quantity }}
+                                            {% endif %}
+                                        {% endfor %}
+                                    </td>
+                                    <td>
+                                        {{ form.approved_quantity }}
+                                        {% for error in form.approved_quantity.errors %}
+                                            <div class="text-danger small">{{ error }}</div>
+                                        {% endfor %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">
+                        Approve Return & Restore Stock
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% else %}
+        <div class="alert alert-info mt-3">
+            Items received successfully. Waiting for administrator approval.
+        </div>
+        {% endif %}
+
+    {% elif sales_return.status == "APPROVED" %}
+    <div class="alert alert-success mt-3">
+        This return has been approved. Approved quantities have been restored to stock.
+    </div>
+    {% endif %}
+
+</div>
+{% endblock %}

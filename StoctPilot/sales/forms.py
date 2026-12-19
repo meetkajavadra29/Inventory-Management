@@ -1,11 +1,11 @@
 
 from django import forms
 from django.forms import formset_factory
-
+from sales.models import Sale, SaleItem
 from customers.models import Customer
 from inventory.models import Warehouse
 from products.models import Product, ProductVariant
-
+from sales.models import Sale, SaleItem, SalesReturnItem
 
 class SaleForm(forms.Form):
 
@@ -199,9 +199,151 @@ class SaleItemForm(forms.Form):
         return cleaned_data
 
 
+
+class SalesReturnForm(forms.Form):
+
+    sale = forms.ModelChoiceField(
+        queryset=Sale.objects.none(),
+        widget=forms.Select(attrs={
+            "class": "form-select select2-invoice",
+        }),
+        empty_label="Select original invoice",
+    )
+
+    reason = forms.CharField(
+        widget=forms.Textarea(attrs={
+            "class": "form-control",
+            "rows": 3,
+            "placeholder": "Reason for returning items",
+        }),
+    )
+
+    def __init__(self, *args, business=None, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        if business is None:
+            raise ValueError("Business is required.")
+
+        self.business = business
+
+        self.fields["sale"].queryset = Sale.objects.filter(
+            business=business,
+            status__in=[
+                Sale.Status.CONFIRMED,
+                Sale.Status.COMPLETED,
+            ],
+        ).order_by("-sale_date")
+
+
+
+class SalesReturnItemForm(forms.Form):
+
+    sale_item = forms.ModelChoiceField(
+        queryset=SaleItem.objects.none(),
+        widget=forms.HiddenInput(),
+    )
+
+    requested_quantity = forms.IntegerField(
+        min_value=1,
+        widget=forms.NumberInput(attrs={
+            "class": "form-control",
+            "min": "1",
+            "placeholder": "Return quantity",
+        }),
+    )
+
+    def __init__(self, *args, sale=None, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        if sale is None:
+            raise ValueError("Original sale is required.")
+
+        self.sale = sale
+
+        self.fields["sale_item"].queryset = (
+            SaleItem.objects.filter(
+                sale=sale,
+            ).select_related(
+                "product",
+                "variant",
+            )
+        )
+
+        self.fields["requested_quantity"].widget.attrs["max"] = 999999
+
 SaleItemFormSet = formset_factory(
     SaleItemForm,
     extra=1,
+    min_num=1,
+    validate_min=True,
+    max_num=50,
+    validate_max=True,
+)
+
+
+SalesReturnItemFormSet = formset_factory(
+    SalesReturnItemForm,
+    extra=0,
+    min_num=1,
+    validate_min=True,
+    max_num=50,
+    validate_max=True,
+)
+
+
+class SalesReturnApprovalItemForm(forms.Form):
+
+    return_item = forms.ModelChoiceField(
+        queryset=SalesReturnItem.objects.none(),
+        widget=forms.HiddenInput(),
+    )
+
+    approved_quantity = forms.IntegerField(
+        min_value=0,
+        widget=forms.NumberInput(attrs={
+            "class": "form-control",
+            "min": "0",
+            "placeholder": "Approved quantity",
+        }),
+    )
+
+    def __init__(self, *args, sales_return=None, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        if sales_return is None:
+            raise ValueError("Sales return is required.")
+
+        self.sales_return = sales_return
+
+        self.fields["return_item"].queryset = (
+            SalesReturnItem.objects.filter(
+                sales_return=sales_return,
+            ).select_related(
+                "sale_item",
+                "sale_item__product",
+                "sale_item__variant",
+            )
+        )
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        return_item = cleaned_data.get("return_item")
+        approved_quantity = cleaned_data.get("approved_quantity")
+
+        if return_item and approved_quantity is not None:
+            if approved_quantity > return_item.requested_quantity:
+                self.add_error(
+                    "approved_quantity",
+                    "Approved quantity cannot exceed requested quantity.",
+                )
+
+        return cleaned_data
+
+
+SalesReturnApprovalItemFormSet = formset_factory(
+    SalesReturnApprovalItemForm,
+    extra=0,
     min_num=1,
     validate_min=True,
     max_num=50,
