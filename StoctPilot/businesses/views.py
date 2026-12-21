@@ -11,7 +11,7 @@ from inventory.models import Stock, StockMovement, Warehouse
 from products.models import Product
 from suppliers.models import Supplier
 from customers.models import Customer
-from sales.models import Sale
+from sales.models import Sale, SaleItem
 from purchases.models import Purchase
 
 
@@ -70,6 +70,41 @@ def dashboard(request):
         "supplier",
         "warehouse",
     ).order_by("-purchase_date")[:5]
+
+    # Top 5 Best-Selling Products
+        # Top 5 Customers
+    top_customers = Sale.objects.filter(
+        business=business,
+        status__in=[
+            Sale.Status.CONFIRMED,
+            Sale.Status.COMPLETED,
+        ],
+        customer__isnull=False,
+    ).values(
+        "customer__id",
+        "customer__name",
+        "customer__phone",
+    ).annotate(
+        total_orders=Count("id"),
+        total_spent=Sum("total_amount"),
+    ).order_by(
+        "-total_spent"
+    )[:5]
+
+    best_selling_products = SaleItem.objects.filter(
+        sale__business=business,
+        sale__status__in=[
+            Sale.Status.CONFIRMED,
+            Sale.Status.COMPLETED,
+        ],
+    ).values(
+        "product__name"
+    ).annotate(
+        total_quantity=Sum("quantity"),
+        total_sales=Sum("subtotal"),
+    ).order_by(
+        "-total_quantity"
+    )[:5]
 
     # Dashboard statistics
     total_products = Product.objects.filter(
@@ -235,6 +270,9 @@ def dashboard(request):
         "monthly_chart_labels": monthly_chart_labels,
         "monthly_sales_chart_values": monthly_sales_chart_values,
         "monthly_purchase_chart_values": monthly_purchase_chart_values,
+
+        "best_selling_products": best_selling_products,
+        "top_customers": top_customers,
     }
 
     return render(request, "dashboard/home.html", context)
