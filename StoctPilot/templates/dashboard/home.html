@@ -118,6 +118,24 @@
             </div>
 
             <!-- Stock Distribution -->
+
+            <!-- Monthly Sales vs Purchases -->
+            <div class="col-lg-6">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-header bg-white py-3">
+                        <h5 class="fw-bold mb-0">
+                            <i class="bi bi-bar-chart-line me-2 text-primary"></i>
+                            Monthly Sales vs Purchases
+                        </h5>
+                        <small class="text-muted">Last 6 months</small>
+                    </div>
+
+                    <div class="card-body" style="height: 300px;">
+                        <canvas id="monthlyComparisonChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
             <div class="col-lg-6">
                 <div class="card shadow-sm border-0 h-100">
                     <div class="card-header bg-white py-3">
@@ -549,6 +567,9 @@
 {{ sales_chart_labels|json_script:"sales-chart-labels" }}
 {{ sales_chart_values|json_script:"sales-chart-values" }}
 {{ purchase_chart_values|json_script:"purchase-chart-values" }}
+{{ monthly_chart_labels|json_script:"monthly-chart-labels" }}
+{{ monthly_sales_chart_values|json_script:"monthly-sales-chart-values" }}
+{{ monthly_purchase_chart_values|json_script:"monthly-purchase-chart-values" }}
 {{ healthy_stock_count|json_script:"healthy-stock-count" }}
 {{ low_stock_count|json_script:"low-stock-count" }}
 {{ out_of_stock_count|json_script:"out-of-stock-count" }}
@@ -567,6 +588,17 @@ document.addEventListener("DOMContentLoaded", function () {
     const purchaseValues = JSON.parse(
         document.getElementById("purchase-chart-values").textContent
     );
+    const monthlyLabels = JSON.parse(
+    document.getElementById("monthly-chart-labels").textContent
+);
+
+const monthlySalesValues = JSON.parse(
+    document.getElementById("monthly-sales-chart-values").textContent
+);
+
+const monthlyPurchaseValues = JSON.parse(
+    document.getElementById("monthly-purchase-chart-values").textContent
+);
 
     const healthyStock = JSON.parse(
         document.getElementById("healthy-stock-count").textContent
@@ -637,6 +669,38 @@ document.addEventListener("DOMContentLoaded", function () {
 
     // In the stock chart, use:
     // data: [healthyStock, lowStock, outOfStock]
+
+    // Monthly Sales vs Purchases Chart
+    new Chart(document.getElementById("monthlyComparisonChart"), {
+        type: "bar",
+        data: {
+            labels: monthlyLabels,
+            datasets: [
+                {
+                    label: "Monthly Sales (₹)",
+                    data: monthlySalesValues,
+                    backgroundColor: "#198754",
+                    borderRadius: 5
+                },
+                {
+                    label: "Monthly Purchases (₹)",
+                    data: monthlyPurchaseValues,
+                    backgroundColor: "#0d6efd",
+                    borderRadius: 5
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true
+                }
+            }
+        }
+    });
+
 
 });
 </script>

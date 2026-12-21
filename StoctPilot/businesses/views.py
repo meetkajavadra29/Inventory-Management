@@ -1,9 +1,8 @@
 
-from datetime import timedelta
-
+from datetime import date, timedelta
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, F, Q, Sum
-from django.db.models.functions import TruncDate
+from django.db.models.functions import TruncDate, TruncMonth
 from django.shortcuts import render
 from django.utils import timezone
 
@@ -145,11 +144,74 @@ def dashboard(request):
         sales_by_day.get(day, 0)
         for day in chart_dates
     ]
-
     purchase_chart_values = [
-        purchases_by_day.get(day, 0)
-        for day in chart_dates
+    purchases_by_day.get(day, 0)
+    for day in chart_dates
     ]
+    
+    # Last 6 months: Monthly Sales and Purchases
+
+    month_starts = []
+
+    for i in range(5, -1, -1):
+        month_index = today.year * 12 + today.month - 1 - i
+        year = month_index // 12
+        month = month_index % 12 + 1
+        month_starts.append(date(year, month, 1))
+
+    monthly_sales_data = Sale.objects.filter(
+        business=business,
+        sale_date__date__gte=month_starts[0],
+        sale_date__date__lte=today,
+    ).exclude(
+        status="CANCELLED"
+    ).annotate(
+        month=TruncMonth("sale_date")
+    ).values(
+        "month"
+    ).annotate(
+        total=Sum("total_amount")
+    ).order_by("month")
+
+    monthly_purchases_data = Purchase.objects.filter(
+        business=business,
+        purchase_date__date__gte=month_starts[0],
+        purchase_date__date__lte=today,
+    ).exclude(
+        status="CANCELLED"
+    ).annotate(
+        month=TruncMonth("purchase_date")
+    ).values(
+        "month"
+    ).annotate(
+        total=Sum("total_amount")
+    ).order_by("month")
+
+    monthly_sales_by_month = {
+        item["month"].date().replace(day=1): float(item["total"] or 0)
+        for item in monthly_sales_data
+    }
+
+    monthly_purchases_by_month = {
+        item["month"].date().replace(day=1): float(item["total"] or 0)
+        for item in monthly_purchases_data
+    }
+
+    monthly_chart_labels = [
+        month.strftime("%b %Y")
+        for month in month_starts
+    ]
+
+    monthly_sales_chart_values = [
+        monthly_sales_by_month.get(month, 0)
+        for month in month_starts
+    ]
+
+    monthly_purchase_chart_values = [
+        monthly_purchases_by_month.get(month, 0)
+        for month in month_starts
+    ]
+
 
     context = {
         "low_stock_count": stock_summary["low_stock"],
@@ -169,6 +231,10 @@ def dashboard(request):
         "sales_chart_labels": sales_chart_labels,
         "sales_chart_values": sales_chart_values,
         "purchase_chart_values": purchase_chart_values,
+
+        "monthly_chart_labels": monthly_chart_labels,
+        "monthly_sales_chart_values": monthly_sales_chart_values,
+        "monthly_purchase_chart_values": monthly_purchase_chart_values,
     }
 
     return render(request, "dashboard/home.html", context)
