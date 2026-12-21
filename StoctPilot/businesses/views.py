@@ -1,6 +1,174 @@
+
+from datetime import timedelta
+
 from django.contrib.auth.decorators import login_required
+from django.db.models import Count, F, Q, Sum
+from django.db.models.functions import TruncDate
 from django.shortcuts import render
+from django.utils import timezone
+
+from core.permissions import get_user_business
+from inventory.models import Stock, StockMovement, Warehouse
+from products.models import Product
+from suppliers.models import Supplier
+from customers.models import Customer
+from sales.models import Sale
+from purchases.models import Purchase
+
 
 @login_required
 def dashboard(request):
-    return render(request, 'dashboard/home.html')
+    business = get_user_business(request.user)
+
+    today = timezone.localdate()
+    start_date = today - timedelta(days=6)
+
+    stock_records = Stock.objects.filter(
+        warehouse__business=business,
+        warehouse__is_active=True,
+        product__is_active=True,
+    )
+
+    stock_summary = stock_records.aggregate(
+        low_stock=Count(
+            "id",
+            filter=Q(
+                quantity__gt=0,
+                quantity__lte=F("product__minimum_stock"),
+            ),
+        ),
+        out_of_stock=Count(
+            "id",
+            filter=Q(quantity=0),
+        ),
+        healthy_stock=Count(
+            "id",
+            filter=Q(
+                quantity__gt=F("product__minimum_stock"),
+            ),
+        ),
+    )
+
+    recent_movements = StockMovement.objects.filter(
+        business=business
+    ).select_related(
+        "product",
+        "variant",
+        "warehouse",
+        "created_by",
+    ).order_by("-created_at")[:5]
+
+    recent_sales = Sale.objects.filter(
+        business=business
+    ).select_related(
+        "customer",
+        "warehouse",
+    ).order_by("-sale_date")[:5]
+
+    recent_purchases = Purchase.objects.filter(
+        business=business
+    ).select_related(
+        "supplier",
+        "warehouse",
+    ).order_by("-purchase_date")[:5]
+
+    # Dashboard statistics
+    total_products = Product.objects.filter(
+        business=business,
+        is_active=True,
+    ).count()
+
+    total_warehouses = Warehouse.objects.filter(
+        business=business,
+        is_active=True,
+    ).count()
+
+    total_suppliers = Supplier.objects.filter(
+        business=business,
+        is_active=True,
+    ).count()
+
+    total_customers = Customer.objects.filter(
+        business=business,
+    ).count()
+
+    # Last 7 days: Sales overview
+    sales_data = Sale.objects.filter(
+        business=business,
+        sale_date__date__range=(start_date, today),
+    ).exclude(
+        status="CANCELLED"
+    ).annotate(
+        day=TruncDate("sale_date")
+    ).values(
+        "day"
+    ).annotate(
+        total=Sum("total_amount")
+    ).order_by("day")
+
+    # Last 7 days: Purchase overview
+    purchases_data = Purchase.objects.filter(
+        business=business,
+        purchase_date__date__range=(start_date, today),
+    ).exclude(
+        status="CANCELLED"
+    ).annotate(
+        day=TruncDate("purchase_date")
+    ).values(
+        "day"
+    ).annotate(
+        total=Sum("total_amount")
+    ).order_by("day")
+
+    # Prepare chart labels
+    chart_dates = [
+        start_date + timedelta(days=i)
+        for i in range(7)
+    ]
+
+    sales_by_day = {
+        item["day"]: float(item["total"] or 0)
+        for item in sales_data
+    }
+
+    purchases_by_day = {
+        item["day"]: float(item["total"] or 0)
+        for item in purchases_data
+    }
+
+    sales_chart_labels = [
+        day.strftime("%d %b")
+        for day in chart_dates
+    ]
+
+    sales_chart_values = [
+        sales_by_day.get(day, 0)
+        for day in chart_dates
+    ]
+
+    purchase_chart_values = [
+        purchases_by_day.get(day, 0)
+        for day in chart_dates
+    ]
+
+    context = {
+        "low_stock_count": stock_summary["low_stock"],
+        "out_of_stock_count": stock_summary["out_of_stock"],
+        "healthy_stock_count": stock_summary["healthy_stock"],
+
+        "recent_movements": recent_movements,
+        "recent_sales": recent_sales,
+        "recent_purchases": recent_purchases,
+
+        "total_products": total_products,
+        "total_warehouses": total_warehouses,
+        "total_suppliers": total_suppliers,
+        "total_customers": total_customers,
+
+        # Chart data
+        "sales_chart_labels": sales_chart_labels,
+        "sales_chart_values": sales_chart_values,
+        "purchase_chart_values": purchase_chart_values,
+    }
+
+    return render(request, "dashboard/home.html", context)
