@@ -11,6 +11,7 @@ from .forms import WarehouseForm, StockAdjustmentForm,WarehouseTransferForm
 from django.contrib import messages
 from django.db import transaction
 from django.core.exceptions import ValidationError
+from notifications.activity import log_activity
 
 
 @login_required
@@ -375,6 +376,21 @@ def stock_adjustment_create(request):
                         created_by=request.user,
                     )
 
+                    log_activity(
+                        business=business,
+                        user=request.user,
+                        action="STOCK_ADJUSTED",
+                        table_name="Stock",
+                        record_id=stock.pk,
+                        description=(
+                            f"Stock adjusted for {product.name}"
+                            f"{f' ({variant})' if variant else ''} "
+                            f"in {warehouse.name}. "
+                            f"Quantity changed from {stock_before} "
+                            f"to {stock_after}. Reason: {reason}"
+                        ),
+                    )
+
                 messages.success(
                     request,
                     f"Stock adjusted successfully. New quantity: {stock_after}"
@@ -499,6 +515,20 @@ def warehouse_transfer_create(request):
 
                     transfer_reference.reference_id = transfer_reference.id
                     transfer_reference.save(update_fields=["reference_id"])
+
+                    log_activity(
+                        business=business,
+                        user=request.user,
+                        action="WAREHOUSE_TRANSFER",
+                        table_name="StockMovement",
+                        record_id=transfer_reference.pk,
+                        description=(
+                            f"Transferred {quantity} units of {product.name}"
+                            f"{f' ({variant})' if variant else ''} "
+                            f"from {source.name} to {destination.name}."
+                            f"{f' Notes: {notes}' if notes else ''}"
+                        ),
+                    )
 
                 messages.success(
                     request,

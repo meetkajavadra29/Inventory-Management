@@ -42,6 +42,7 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
+from notifications.activity import log_activity
 
 
 @login_required
@@ -191,6 +192,18 @@ def sale_create(request):
                     )
                     sale.save()
 
+                    log_activity(
+                        business=business,
+                        user=request.user,
+                        action="SALE_CREATED",
+                        table_name="Sale",
+                        record_id=sale.pk,
+                        description=(
+                            f"Sale {sale.invoice_number} created "
+                            f"for customer {customer.name}. "
+                            f"Total amount: ₹{sale.total_amount}"
+                        ),
+                    )
                     messages.success(
                         request,
                         f"Sale {sale.invoice_number} created successfully.",
@@ -313,6 +326,17 @@ def sale_confirm(request, sale_id):
 
         sale.status = Sale.Status.CONFIRMED
         sale.save(update_fields=["status"])
+        log_activity(
+            business=business,
+            user=request.user,
+            action="SALE_CONFIRMED",
+            table_name="Sale",
+            record_id=sale.pk,
+            description=(
+                f"Sale {sale.invoice_number} confirmed. "
+                f"Stock deducted from {sale.warehouse.name}."
+            ),
+        )
 
     messages.success(
         request,
@@ -1251,6 +1275,17 @@ def sales_return_approve(request, return_id):
                 "approved_at",
                 "refund_amount",
             ]
+        )
+        log_activity(
+            business=business,
+            user=request.user,
+            action="SALES_RETURN_APPROVED",
+            table_name="SalesReturn",
+            record_id=sales_return.pk,
+            description=(
+                f"Sales return {sales_return.return_number} approved. "
+                f"Refund amount: ₹{sales_return.refund_amount}."
+            ),
         )
 
     messages.success(

@@ -15,6 +15,7 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_POST
 from inventory.models import Stock, StockMovement
+from notifications.activity import log_activity
 
 
 
@@ -394,6 +395,24 @@ def purchase_receive(request, pk):
                             "updated_at",
                         ]
                     )
+
+                    log_activity(
+                        business=business,
+                        user=request.user,
+                        action=(
+                            "PURCHASE_RECEIVED"
+                            if all_received
+                            else "PURCHASE_PARTIALLY_RECEIVED"
+                        ),
+                        table_name="Purchase",
+                        record_id=purchase.pk,
+                        description=(
+                            f"Purchase {purchase.purchase_number}: "
+                            f"{sum(quantity for _, quantity in receiving_data)} units received "
+                            f"at {purchase.warehouse.name}. "
+                            f"Status: {purchase.get_status_display()}."
+                        ),
+                    )       
 
                     messages.success(
                         request,

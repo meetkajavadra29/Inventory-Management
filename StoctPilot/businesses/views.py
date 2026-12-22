@@ -5,7 +5,7 @@ from django.db.models import Count, F, Q, Sum
 from django.db.models.functions import TruncDate, TruncMonth
 from django.shortcuts import render
 from django.utils import timezone
-
+from notifications.models import AuditLog
 from core.permissions import get_user_business
 from inventory.models import Stock, StockMovement, Warehouse
 from products.models import Product
@@ -70,6 +70,14 @@ def dashboard(request):
         "supplier",
         "warehouse",
     ).order_by("-purchase_date")[:5]
+
+    recent_activities = AuditLog.objects.filter(
+        business=business
+    ).select_related(
+        "user",
+    ).order_by(
+        "-created_at"
+    )[:10]
 
     # Top 5 Best-Selling Products
         # Top 5 Customers
@@ -273,6 +281,8 @@ def dashboard(request):
 
         "best_selling_products": best_selling_products,
         "top_customers": top_customers,
+
+        "recent_activities": recent_activities,
     }
 
     return render(request, "dashboard/home.html", context)

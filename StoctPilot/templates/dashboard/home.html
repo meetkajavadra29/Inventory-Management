@@ -554,6 +554,138 @@
 
             </div>
         </div>
+                <!-- Recent Activity Timeline -->
+                <div class="card shadow-sm border-0 mt-4">
+
+                    <div class="card-header bg-white py-3">
+                        <h5 class="fw-bold mb-0">
+                            <i class="bi bi-clock-history me-2 text-primary"></i>
+                            Recent Activity Timeline
+                        </h5>
+                        <small class="text-muted">
+                            Latest 10 business activities
+                        </small>
+                    </div>
+        
+                    <div class="card-body p-4">
+        
+                        {% if recent_activities %}
+        
+                            {% for activity in recent_activities %}
+        
+                            <div class="d-flex gap-3 {% if not forloop.last %}mb-4{% endif %}">
+        
+                                <!-- Timeline Icon -->
+                                <div class="d-flex flex-column align-items-center">
+        
+                                    <div class="rounded-circle bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center"
+                                         style="width: 42px; height: 42px; flex-shrink: 0;">
+        
+                                        {% if activity.action == "SALE_CREATED" or activity.action == "SALE_CONFIRMED" %}
+                                            <i class="bi bi-receipt fs-5"></i>
+        
+                                        {% elif activity.action == "SALES_RETURN_APPROVED" %}
+                                            <i class="bi bi-arrow-return-left fs-5"></i>
+        
+                                        {% elif activity.action == "PURCHASE_RECEIVED" or activity.action == "PURCHASE_PARTIALLY_RECEIVED" %}
+                                            <i class="bi bi-cart-check fs-5"></i>
+        
+                                        {% elif activity.action == "STOCK_ADJUSTED" %}
+                                            <i class="bi bi-box-seam fs-5"></i>
+        
+                                        {% elif activity.action == "WAREHOUSE_TRANSFER" %}
+                                            <i class="bi bi-arrow-left-right fs-5"></i>
+        
+                                        {% else %}
+                                            <i class="bi bi-activity fs-5"></i>
+                                        {% endif %}
+        
+                                    </div>
+        
+                                    {% if not forloop.last %}
+                                        <div class="border-start flex-grow-1 mt-2"></div>
+                                    {% endif %}
+        
+                                </div>
+        
+                                <!-- Activity Details -->
+                                <div class="flex-grow-1">
+        
+                                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        
+                                        <div class="fw-semibold">
+        
+                                            {% if activity.action == "SALE_CREATED" %}
+                                                Sale Created
+        
+                                            {% elif activity.action == "SALE_CONFIRMED" %}
+                                                Sale Confirmed
+        
+                                            {% elif activity.action == "SALES_RETURN_APPROVED" %}
+                                                Sales Return Approved
+        
+                                            {% elif activity.action == "PURCHASE_RECEIVED" %}
+                                                Purchase Received
+        
+                                            {% elif activity.action == "PURCHASE_PARTIALLY_RECEIVED" %}
+                                                Purchase Partially Received
+        
+                                            {% elif activity.action == "STOCK_ADJUSTED" %}
+                                                Stock Adjusted
+        
+                                            {% elif activity.action == "WAREHOUSE_TRANSFER" %}
+                                                Warehouse Transfer
+        
+                                            {% else %}
+                                                {{ activity.action|title }}
+                                            {% endif %}
+        
+                                        </div>
+        
+                                        <small class="text-muted">
+                                            {{ activity.created_at|date:"d M Y, h:i A" }}
+                                        </small>
+        
+                                    </div>
+        
+                                    <p class="text-muted mb-1 mt-2">
+                                        {{ activity.description }}
+                                    </p>
+        
+                                    <small class="text-muted">
+                                        <i class="bi bi-person me-1"></i>
+        
+                                        {% if activity.user %}
+                                            {{ activity.user.username }}
+                                        {% else %}
+                                            System
+                                        {% endif %}
+        
+                                        <span class="mx-1">|</span>
+        
+                                        {{ activity.table_name }}
+                                    </small>
+        
+                                </div>
+        
+                            </div>
+        
+                            {% endfor %}
+        
+                        {% else %}
+        
+                            <div class="text-center py-4">
+                                <i class="bi bi-clock-history fs-1 text-muted"></i>
+        
+                                <p class="text-muted mt-2 mb-0">
+                                    No recent activities available yet.
+                                </p>
+                            </div>
+        
+                        {% endif %}
+        
+                    </div>
+                </div>
         <!-- Quick Actions -->
         <div class="card shadow-sm border-0 mt-4">
 
