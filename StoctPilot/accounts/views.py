@@ -17,9 +17,12 @@ from django.utils import timezone
 from datetime import timedelta
 from axes.models import AccessAttempt
 from businesses.models import Business
-from .forms import RegistrationForm
-from .forms import VerifiedEmailAuthenticationForm
-
+from .forms import (
+    RegistrationForm,
+    VerifiedEmailAuthenticationForm,
+    PersonalProfileForm,
+    BusinessProfileForm,
+)
 
 class SecureLoginView(LoginView):
     template_name = 'accounts/login.html'
@@ -176,8 +179,101 @@ def verify_email(request, uidb64, token):
 
 @login_required
 def profile(request):
-    return render(request, 'accounts/profile.html')
+    business = request.user.business
 
+    can_edit_business = (
+        request.user.role == User.Role.ADMIN
+        and business is not None
+    )
+
+    if request.method == "POST":
+
+        # Update personal information
+        if "save_personal" in request.POST:
+
+            personal_form = PersonalProfileForm(
+                request.POST,
+                instance=request.user,
+            )
+
+            business_form = (
+                BusinessProfileForm(instance=business)
+                if can_edit_business else None
+            )
+
+            if personal_form.is_valid():
+                personal_form.save()
+
+                messages.success(
+                    request,
+                    "Personal information updated successfully.",
+                )
+
+                return redirect("accounts:profile")
+
+        # Update business information
+        elif "save_business" in request.POST:
+
+            personal_form = PersonalProfileForm(
+                instance=request.user,
+            )
+
+            if can_edit_business:
+                business_form = BusinessProfileForm(
+                    request.POST,
+                    instance=business,
+                )
+
+                if business_form.is_valid():
+                    business_form.save()
+
+                    messages.success(
+                        request,
+                        "Business information updated successfully.",
+                    )
+
+                    return redirect("accounts:profile")
+
+            else:
+                business_form = None
+
+                messages.error(
+                    request,
+                    "You do not have permission to edit business information.",
+                )
+
+        else:
+            personal_form = PersonalProfileForm(
+                instance=request.user,
+            )
+
+            business_form = (
+                BusinessProfileForm(instance=business)
+                if can_edit_business else None
+            )
+
+    else:
+        personal_form = PersonalProfileForm(
+            instance=request.user,
+        )
+
+        business_form = (
+            BusinessProfileForm(instance=business)
+            if can_edit_business else None
+        )
+
+    context = {
+        "personal_form": personal_form,
+        "business_form": business_form,
+        "business": business,
+        "can_edit_business": can_edit_business,
+    }
+
+    return render(
+        request,
+        "accounts/profile.html",
+        context,
+    )
 
 @require_POST
 def logout_view(request):

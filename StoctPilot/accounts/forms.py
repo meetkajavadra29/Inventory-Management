@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.contrib.auth.forms import AuthenticationForm
-
+from businesses.models import Business
 
 User = get_user_model()
 
@@ -199,3 +199,77 @@ class VerifiedEmailAuthenticationForm(AuthenticationForm):
             raise ValidationError(
                 "Please verify your email address before logging in."
             )
+        
+
+class PersonalProfileForm(forms.ModelForm):
+
+    class Meta:
+        model = User
+        fields = [
+            "first_name",
+            "last_name",
+            "phone",
+        ]
+
+        labels = {
+            "first_name": "First Name",
+            "last_name": "Last Name",
+            "phone": "Phone Number",
+        }
+
+        widgets = {
+            "first_name": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "Enter first name",
+            }),
+            "last_name": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "Enter last name",
+            }),
+            "phone": forms.TextInput(attrs={
+                "class": "form-control",
+                "type": "tel",
+                "placeholder": "Enter phone number",
+            }),
+        }
+
+
+class BusinessProfileForm(forms.ModelForm):
+
+    class Meta:
+        model = Business
+        fields = [
+            "name",
+            "email",
+            "phone",
+            "address",
+            "gst_number",
+        ]
+
+        labels = {
+            "name": "Business Name",
+            "email": "Business Email",
+            "phone": "Business Phone",
+            "address": "Business Address",
+            "gst_number": "GST Number",
+        }
+
+        widgets = {
+            "name": forms.TextInput(attrs={
+                "class": "form-control",
+            }),
+            "email": forms.EmailInput(attrs={
+                "class": "form-control",
+            }),
+            "phone": forms.TextInput(attrs={
+                "class": "form-control",
+                "type": "tel",
+            }),
+            "address": forms.Textarea(attrs={
+                "class": "form-control",
+                "rows": 3,
+            }),
+            "gst_number": forms.TextInput(attrs={
+                "class": "form-control",
+            }),
+        }
