@@ -203,6 +203,18 @@ def sale_create(request):
                             f"for customer {customer.name}. "
                             f"Total amount: ₹{sale.total_amount}"
                         ),
+                        old_values={},
+                        new_values={
+                            "invoice_number": sale.invoice_number,
+                            "customer": customer.name,
+                            "warehouse": sale.warehouse.name,
+                            "subtotal": str(sale.subtotal),
+                            "tax_amount": str(sale.tax_amount),
+                            "discount": str(sale.discount),
+                            "total_amount": str(sale.total_amount),
+                            "status": sale.status,
+                        },
+                        object_repr=f"{sale.invoice_number} - {customer.name}",
                     )
                     messages.success(
                         request,
@@ -324,8 +336,11 @@ def sale_confirm(request, sale_id):
                 created_by=request.user,
             )
 
+        previous_status = sale.status
+
         sale.status = Sale.Status.CONFIRMED
         sale.save(update_fields=["status"])
+
         log_activity(
             business=business,
             user=request.user,
@@ -336,6 +351,15 @@ def sale_confirm(request, sale_id):
                 f"Sale {sale.invoice_number} confirmed. "
                 f"Stock deducted from {sale.warehouse.name}."
             ),
+            old_values={
+                "status": previous_status,
+            },
+            new_values={
+                "status": sale.status,
+                "warehouse": sale.warehouse.name,
+                "total_amount": str(sale.total_amount),
+            },
+            object_repr=f"{sale.invoice_number} - {sale.customer.name}",
         )
 
     messages.success(
@@ -1263,6 +1287,7 @@ def sales_return_approve(request, return_id):
 
             total_refund += return_item.refund_amount
 
+        previous_status = sales_return.status
         sales_return.status = SalesReturn.Status.APPROVED
         sales_return.approved_by = request.user
         sales_return.approved_at = timezone.now()
@@ -1285,6 +1310,22 @@ def sales_return_approve(request, return_id):
             description=(
                 f"Sales return {sales_return.return_number} approved. "
                 f"Refund amount: ₹{sales_return.refund_amount}."
+            ),
+            old_values={
+                "status": previous_status,
+            },
+            new_values={
+                "status": sales_return.status,
+                "refund_amount": str(sales_return.refund_amount),
+                "approved_by": request.user.username,
+                "approved_quantities": {
+                    str(item.pk): item.approved_quantity
+                    for item in sales_return.items.all()
+                },
+            },
+            object_repr=(
+                f"{sales_return.return_number} - "
+                f"Refund ₹{sales_return.refund_amount}"
             ),
         )
 

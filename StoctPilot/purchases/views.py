@@ -376,6 +376,7 @@ def purchase_receive(request, pk):
                             created_by=request.user,
                         )
 
+                    previous_status = purchase.status    
                     # Check whether all products are fully received
                     all_received = all(
                         item.received_quantity == item.quantity
@@ -397,23 +398,35 @@ def purchase_receive(request, pk):
                     )
 
                     log_activity(
-                        business=business,
-                        user=request.user,
-                        action=(
-                            "PURCHASE_RECEIVED"
-                            if all_received
-                            else "PURCHASE_PARTIALLY_RECEIVED"
-                        ),
-                        table_name="Purchase",
-                        record_id=purchase.pk,
-                        description=(
-                            f"Purchase {purchase.purchase_number}: "
-                            f"{sum(quantity for _, quantity in receiving_data)} units received "
-                            f"at {purchase.warehouse.name}. "
-                            f"Status: {purchase.get_status_display()}."
-                        ),
-                    )       
-
+                            business=business,
+                            user=request.user,
+                            action=(
+                                "PURCHASE_RECEIVED"
+                                if all_received
+                                else "PURCHASE_PARTIALLY_RECEIVED"
+                            ),
+                            table_name="Purchase",
+                            record_id=purchase.pk,
+                            description=(
+                                f"Purchase {purchase.purchase_number}: "
+                                f"{sum(quantity for _, quantity in receiving_data)} units received "
+                                f"at {purchase.warehouse.name}. "
+                                f"Status changed from "
+                                f"{previous_status} to {purchase.status}."
+                            ),
+                            old_values={
+                                "status": previous_status,
+                            },
+                            new_values={
+                                "status": purchase.status,
+                                "received_quantity_this_operation": sum(
+                                    quantity for _, quantity in receiving_data
+                                ),
+                            },
+                            object_repr=(
+                                f"{purchase.purchase_number} - {purchase.warehouse.name}"
+                            ),
+                        )
                     messages.success(
                         request,
                         "Purchase products received and warehouse stock updated successfully.",
