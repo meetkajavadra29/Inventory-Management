@@ -9,9 +9,15 @@ def log_activity(
     table_name,
     record_id=None,
     description="",
+    old_values=None,
+    new_values=None,
+    object_repr="",
 ):
     """
-    Create an activity log for a business operation.
+    Centralized activity logging for StockPilot.
+
+    Existing calls remain compatible.
+    New calls can also record previous and updated values.
     """
 
     return AuditLog.objects.create(
@@ -21,4 +27,7 @@ def log_activity(
         table_name=table_name,
         record_id=record_id,
         description=description,
+        old_values=old_values or {},
+        new_values=new_values or {},
+        object_repr=str(object_repr)[:255],
     )

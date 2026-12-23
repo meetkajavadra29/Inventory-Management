@@ -389,6 +389,16 @@ def stock_adjustment_create(request):
                             f"Quantity changed from {stock_before} "
                             f"to {stock_after}. Reason: {reason}"
                         ),
+                        old_values={
+                            "quantity": stock_before,
+                        },
+                        new_values={
+                            "quantity": stock_after,
+                        },
+                        object_repr=(
+                            f"{product.name}"
+                            f"{f' ({variant})' if variant else ''} - {warehouse.name}"
+                        ),
                     )
 
                 messages.success(
@@ -528,8 +538,20 @@ def warehouse_transfer_create(request):
                             f"from {source.name} to {destination.name}."
                             f"{f' Notes: {notes}' if notes else ''}"
                         ),
+                        old_values={
+                            "source_quantity": source_before,
+                            "destination_quantity": destination_before,
+                        },
+                        new_values={
+                            "source_quantity": source_after,
+                            "destination_quantity": destination_after,
+                        },
+                        object_repr=(
+                            f"{product.name}"
+                            f"{f' ({variant})' if variant else ''}: "
+                            f"{source.name} → {destination.name}"
+                        ),
                     )
-
                 messages.success(
                     request,
                     "Warehouse transfer completed successfully."
