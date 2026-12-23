@@ -66,5 +66,28 @@ path(
     ),
     name='password_reset_complete',
 ),
+# Team Management
+path(
+    'team/',
+    views.team_list,
+    name='team_list',
+),
+
+path(
+    'team/create/',
+    views.team_user_create,
+    name='team_user_create',
+),
+
+path(
+    'team/<int:user_id>/edit/',
+    views.team_user_edit,
+    name='team_user_edit',
+),
+path(
+    'team/<int:user_id>/toggle-status/',
+    views.team_user_toggle_status,
+    name='team_user_toggle_status',
+),
 ]
 

@@ -6,7 +6,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
 from django.db import transaction
-from django.shortcuts import render, redirect
+from django.shortcuts import render, redirect, get_object_or_404
 from django.template.loader import render_to_string
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
@@ -22,7 +22,12 @@ from .forms import (
     VerifiedEmailAuthenticationForm,
     PersonalProfileForm,
     BusinessProfileForm,
+    TeamUserForm,
+    TeamUserEditForm,
 )
+from django.core.exceptions import PermissionDenied
+from core.permissions import can_manage_user
+from inventory.models import WarehouseAssignment
 
 class SecureLoginView(LoginView):
     template_name = 'accounts/login.html'
@@ -279,3 +284,191 @@ def profile(request):
 def logout_view(request):
     logout(request)
     return redirect('core:home')
+
+
+@login_required
+def team_list(request):
+    if request.user.role not in [User.Role.ADMIN, User.Role.MANAGER]:
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied
+
+    users = User.objects.filter(
+        business=request.user.business
+    ).exclude(pk=request.user.pk)
+
+    if request.user.role == User.Role.MANAGER:
+        users = users.filter(
+            role=User.Role.STAFF,
+            manager=request.user,
+        )
+
+    users = users.select_related(
+        "manager"
+    ).order_by("role", "username")
+
+    return render(
+        request,
+        "accounts/team_list.html",
+        {"team_users": users},
+    )
+
+
+
+@login_required
+def team_user_create(request):
+    if request.user.role not in [User.Role.ADMIN, User.Role.MANAGER]:
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied
+
+    if request.method == "POST":
+        form = TeamUserForm(
+            request.POST,
+            actor=request.user,
+        )
+
+        if form.is_valid():
+            try:
+                with transaction.atomic():
+                    user = form.save()
+
+                messages.success(
+                    request,
+                    f"User '{user.username}' created successfully.",
+                )
+                return redirect("accounts:team_list")
+
+            except Exception:
+                logger.exception("Team user creation failed.")
+                messages.error(
+                    request,
+                    "Could not create the user. Please check the submitted information.",
+                )
+    else:
+        form = TeamUserForm(actor=request.user)
+
+    manager_warehouse_map = {}
+
+    if request.user.role == User.Role.ADMIN:
+        assignments = WarehouseAssignment.objects.filter(
+            user__role=User.Role.MANAGER,
+            warehouse__business=request.user.business,
+            warehouse__is_active=True,
+        ).values_list("user_id", "warehouse_id")
+
+        for manager_id, warehouse_id in assignments:
+            manager_warehouse_map.setdefault(
+                str(manager_id), []
+            ).append(warehouse_id)
+
+    return render(
+        request,
+        "accounts/team_user_form.html",
+        {
+            "form": form,
+            "manager_warehouse_map": manager_warehouse_map,
+        },
+    )
+
+
+@login_required
+def team_user_edit(request, user_id):
+
+    if request.user.role not in [User.Role.ADMIN, User.Role.MANAGER]:
+        raise PermissionDenied
+
+    team_member = get_object_or_404(
+        User,
+        pk=user_id,
+        business=request.user.business,
+    )
+
+    if not can_manage_user(request.user, team_member):
+        raise PermissionDenied
+
+    if request.method == "POST":
+        form = TeamUserEditForm(
+            request.POST,
+            instance=team_member,
+            actor=request.user,
+        )
+
+        if form.is_valid():
+            try:
+                with transaction.atomic():
+                    user = form.save()
+
+                messages.success(
+                    request,
+                    f"Team member '{user.username}' updated successfully."
+                )
+
+                return redirect("accounts:team_list")
+
+            except Exception:
+                logger.exception("Team member update failed.")
+                messages.error(
+                    request,
+                    "Could not update the team member. Please try again."
+                )
+
+    else:
+        form = TeamUserEditForm(
+            instance=team_member,
+            actor=request.user,
+        )
+
+    manager_warehouse_map = {}
+
+    if request.user.role == User.Role.ADMIN:
+        assignments = WarehouseAssignment.objects.filter(
+            user__role=User.Role.MANAGER,
+            warehouse__business=request.user.business,
+            warehouse__is_active=True,
+        ).values_list("user_id", "warehouse_id")
+
+        for manager_id, warehouse_id in assignments:
+            manager_warehouse_map.setdefault(
+                str(manager_id), []
+            ).append(warehouse_id)
+
+    return render(
+        request,
+        "accounts/team_user_edit.html",
+        {
+            "form": form,
+            "team_member": team_member,
+            "manager_warehouse_map": manager_warehouse_map,
+        }
+    )
+
+@login_required
+@require_POST
+def team_user_toggle_status(request, user_id):
+
+    if request.user.role not in [User.Role.ADMIN, User.Role.MANAGER]:
+        raise PermissionDenied
+
+    team_member = get_object_or_404(
+        User,
+        pk=user_id,
+        business=request.user.business,
+    )
+
+    if not can_manage_user(request.user, team_member):
+        raise PermissionDenied
+
+    team_member.is_active = not team_member.is_active
+    team_member.save(update_fields=["is_active"])
+
+    if team_member.is_active:
+        messages.success(
+            request,
+            f"'{team_member.username}' has been activated successfully."
+        )
+    else:
+        messages.success(
+            request,
+            f"'{team_member.username}' has been deactivated successfully."
+        )
+
+    return redirect("accounts:team_list")

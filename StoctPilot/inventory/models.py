@@ -218,3 +218,76 @@ class StockMovement(models.Model):
             else self.product.name
         )
         return f"{self.movement_type} - {item_name} ({self.quantity})"
+
+
+class WarehouseAssignment(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="warehouse_assignments",
+    )
+
+    warehouse = models.ForeignKey(
+        Warehouse,
+        on_delete=models.CASCADE,
+        related_name="user_assignments",
+    )
+
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_warehouse_assignments",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["warehouse__name", "user__username"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "warehouse"],
+                name="unique_user_warehouse_assignment",
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+
+        if not self.user_id or not self.warehouse_id:
+            return
+
+        if self.user.business_id != self.warehouse.business_id:
+            raise ValidationError(
+                "User and warehouse must belong to the same business."
+            )
+
+        if self.user.role not in ["MANAGER", "STAFF"]:
+            raise ValidationError(
+                "Only managers and users can receive warehouse assignments."
+            )
+
+        if self.user.role == "MANAGER" and self.user.manager_id:
+            raise ValidationError(
+                "A manager cannot be assigned under another manager."
+            )
+
+        if self.user.role == "STAFF":
+            if not self.user.manager_id:
+                raise ValidationError(
+                    "User must have an assigned manager."
+                )
+
+            manager_has_warehouse = WarehouseAssignment.objects.filter(
+                user_id=self.user.manager_id,
+                warehouse_id=self.warehouse_id,
+            ).exists()
+
+            if not manager_has_warehouse:
+                raise ValidationError(
+                    "User can only be assigned to a warehouse managed by their manager."
+                )
+
+    def __str__(self):
+        return f"{self.user.username} - {self.warehouse.name}"

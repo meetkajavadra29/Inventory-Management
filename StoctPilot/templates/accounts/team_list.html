@@ -1,0 +1,129 @@
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container py-4">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">Team Management</h2>
+            <p class="text-muted mb-0">
+                Manage your business team members and their roles.
+            </p>
+        </div>
+
+        <a href="{% url 'accounts:team_user_create' %}"
+           class="btn btn-primary">
+            <i class="bi bi-person-plus"></i> Add Team Member
+        </a>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body">
+
+            {% if team_users %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+
+                    <thead>
+                        <tr>
+                            <th>Username</th>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Role</th>
+                            <th>Manager</th>
+                            <th>Status</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for member in team_users %}
+                        <tr>
+                            <td class="fw-semibold">
+                                {{ member.username }}
+                            </td>
+
+                            <td>
+                                {{ member.get_full_name|default:"-" }}
+                            </td>
+
+                            <td>{{ member.email|default:"-" }}</td>
+
+                            <td>
+                                {% if member.role == "ADMIN" %}
+                                    Admin
+                                {% elif member.role == "MANAGER" %}
+                                    Manager
+                                {% else %}
+                                    User
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {{ member.manager.username|default:"-" }}
+                            </td>
+
+                            <td>
+                                {% if member.is_active %}
+                                    <span class="badge bg-success">Active</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">Inactive</span>
+                                {% endif %}
+                            </td>
+
+                            <td class="text-end">
+                                <div class="d-flex justify-content-end gap-2">
+
+                                    <a href="{% url 'accounts:team_user_edit' member.id %}"
+                                       class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-pencil-square"></i>
+                                        Edit
+                                    </a>
+
+                                    <form method="POST"
+                                          action="{% url 'accounts:team_user_toggle_status' member.id %}"
+                                          onsubmit="return confirm('Are you sure you want to {% if member.is_active %}deactivate{% else %}activate{% endif %} this team member?');">
+
+                                        {% csrf_token %}
+
+                                        {% if member.is_active %}
+                                            <button type="submit"
+                                                    class="btn btn-sm btn-outline-danger">
+                                                <i class="bi bi-person-x"></i>
+                                                Deactivate
+                                            </button>
+                                        {% else %}
+                                            <button type="submit"
+                                                    class="btn btn-sm btn-outline-success">
+                                                <i class="bi bi-person-check"></i>
+                                                Activate
+                                            </button>
+                                        {% endif %}
+
+                                    </form>
+
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+
+                </table>
+            </div>
+
+            {% else %}
+                <div class="text-center py-5">
+                    <i class="bi bi-people fs-1 text-muted"></i>
+                    <h5 class="mt-3">No team members yet</h5>
+                    <p class="text-muted">
+                        Start by adding your first team member.
+                    </p>
+                </div>
+            {% endif %}
+
+        </div>
+    </div>
+
+</div>
+{% endblock %}

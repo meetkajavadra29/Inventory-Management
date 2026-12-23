@@ -1,0 +1,311 @@
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container py-4">
+
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+
+            <div class="mb-4">
+                <a href="{% url 'accounts:team_list' %}"
+                   class="text-decoration-none">
+                    <i class="bi bi-arrow-left"></i> Back to Team
+                </a>
+
+                <h2 class="fw-bold mt-3">Add Team Member</h2>
+                <p class="text-muted">
+                    Create an account and assign warehouse access.
+                </p>
+            </div>
+
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-4">
+
+                    <form method="POST">
+                        {% csrf_token %}
+
+                        {% if form.non_field_errors %}
+                            <div class="alert alert-danger">
+                                {{ form.non_field_errors }}
+                            </div>
+                        {% endif %}
+
+                        <h5 class="fw-semibold mb-3">
+                            Personal Information
+                        </h5>
+
+                        <div class="row g-3">
+
+                            {% for field in form %}
+                                {% if field.name != "warehouses" and field.name != "password1" and field.name != "password2" %}
+                                    <div class="col-md-6"
+                                         data-field-name="{{ field.name }}">
+
+                                        <label class="form-label">
+                                            {{ field.label }}
+                                        </label>
+
+                                        {{ field }}
+
+                                        {% for error in field.errors %}
+                                            <div class="text-danger small">
+                                                {{ error }}
+                                            </div>
+                                        {% endfor %}
+
+                                    </div>
+                                {% endif %}
+                            {% endfor %}
+
+                        </div>
+
+                        <hr class="my-4">
+
+                        <h5 class="fw-semibold mb-3">Password</h5>
+
+                        <div class="row g-3">
+
+                            {% for field in form %}
+                                {% if field.name == "password1" or field.name == "password2" %}
+                                    <div class="col-md-6">
+
+                                        <label class="form-label">
+                                            {{ field.label }}
+                                        </label>
+
+                                        {{ field }}
+
+                                        {% for error in field.errors %}
+                                            <div class="text-danger small">
+                                                {{ error }}
+                                            </div>
+                                        {% endfor %}
+
+                                    </div>
+                                {% endif %}
+                            {% endfor %}
+
+                        </div>
+
+                        <hr class="my-4">
+
+                        <h5 class="fw-semibold mb-3">
+                            Warehouse Access
+                        </h5>
+
+                        <p class="text-muted small">
+                            Select the warehouses this team member can access.
+                        </p>
+
+                        <div id="warehouse-container">
+
+                            {% for checkbox in form.warehouses %}
+                                <div class="form-check mb-2 warehouse-option"
+                                     data-warehouse-id="{{ checkbox.data.value }}">
+
+                                    {{ checkbox.tag }}
+
+                                    <label class="form-check-label">
+                                        {{ checkbox.choice_label }}
+                                    </label>
+
+                                </div>
+                            {% empty %}
+                                <p class="text-muted small">
+                                    No warehouses available.
+                                </p>
+                            {% endfor %}
+
+                        </div>
+
+                        <div id="warehouse-message"
+                             class="text-muted small mt-2"></div>
+
+                        {% for error in form.warehouses.errors %}
+                            <div class="text-danger small">
+                                {{ error }}
+                            </div>
+                        {% endfor %}
+
+                        {{ manager_warehouse_map|json_script:"manager-warehouse-map" }}
+
+                        <hr class="my-4">
+
+                        <div class="d-flex justify-content-end gap-2">
+
+                            <a href="{% url 'accounts:team_list' %}"
+                               class="btn btn-light">
+                                Cancel
+                            </a>
+
+                            <button type="submit"
+                                    class="btn btn-primary">
+                                Create Team Member
+                            </button>
+
+                        </div>
+
+                    </form>
+
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+</div>
+
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+    
+        const managerSelect = document.getElementById("id_manager");
+        const roleSelect = document.getElementById("id_role");
+    
+        const managerField = document.querySelector(
+            '[data-field-name="manager"]'
+        );
+    
+        const warehouseOptions =
+            document.querySelectorAll(".warehouse-option");
+    
+        const message = document.getElementById("warehouse-message");
+    
+        const mapElement =
+            document.getElementById("manager-warehouse-map");
+    
+        const managerWarehouseMap = JSON.parse(
+            mapElement.textContent
+        );
+    
+        // Show or hide Manager dropdown according to selected role.
+        function updateManagerField() {
+    
+            if (!managerField) {
+                return;
+            }
+    
+            if (
+                (roleSelect && roleSelect.value === "MANAGER") ||
+                (managerSelect && managerSelect.disabled)
+            ) {
+                managerField.style.display = "none";
+            } else {
+                managerField.style.display = "";
+            }
+        }
+    
+        // Display all available warehouses.
+        function showAllWarehouses() {
+    
+            warehouseOptions.forEach(function (option) {
+    
+                option.style.display = "";
+    
+                const checkbox =
+                    option.querySelector("input[type='checkbox']");
+    
+                if (checkbox) {
+                    checkbox.disabled = false;
+                }
+            });
+    
+            message.textContent =
+                "Select the warehouses this team member can access.";
+        }
+    
+        // Filter warehouses according to selected Manager.
+        function updateWarehouses() {
+    
+            updateManagerField();
+    
+            // Manager creating a User: queryset is already restricted.
+            if (managerSelect && managerSelect.disabled) {
+                showAllWarehouses();
+                return;
+            }
+    
+            // Admin creating a Manager: show all business warehouses.
+            if (roleSelect && roleSelect.value === "MANAGER") {
+                showAllWarehouses();
+                return;
+            }
+    
+            const managerId = managerSelect
+                ? managerSelect.value
+                : "";
+    
+            const allowedWarehouses =
+                managerWarehouseMap[managerId] || [];
+    
+            let visibleCount = 0;
+    
+            warehouseOptions.forEach(function (option) {
+    
+                const checkbox =
+                    option.querySelector("input[type='checkbox']");
+    
+                const warehouseId = checkbox
+                    ? String(checkbox.value)
+                    : "";
+    
+                const allowed = allowedWarehouses.some(function (id) {
+                    return String(id) === warehouseId;
+                });
+    
+                option.style.display = allowed ? "" : "none";
+    
+                if (checkbox) {
+                    checkbox.disabled = !allowed;
+    
+                    if (!allowed) {
+                        checkbox.checked = false;
+                    }
+                }
+    
+                if (allowed) {
+                    visibleCount++;
+                }
+            });
+    
+            if (!managerId) {
+    
+                message.textContent =
+                    "Select a manager to see their assigned warehouses.";
+    
+            } else if (visibleCount === 0) {
+    
+                message.textContent =
+                    "This manager has no assigned warehouses.";
+    
+            } else {
+    
+                message.textContent =
+                    visibleCount + " assigned warehouse(s) available.";
+            }
+        }
+    
+        // Register events only once.
+        if (managerSelect) {
+            managerSelect.addEventListener(
+                "change",
+                updateWarehouses
+            );
+        }
+    
+        if (roleSelect) {
+            roleSelect.addEventListener(
+                "change",
+                updateWarehouses
+            );
+        }
+    
+        // Initial page load.
+        updateWarehouses();
+    
+    });
+    </script>
+    
+
+{% endblock %}

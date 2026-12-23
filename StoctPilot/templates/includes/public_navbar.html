@@ -241,8 +241,16 @@
                         <span class="d-lg-none ms-2">Notifications</span>
                     </a>
                 </li>
-
-                <!-- Profile -->
+                <!-- Team Management -->
+                {% if user.role == "ADMIN" or user.role == "MANAGER" %}
+                <li class="nav-item">
+                    <a class="nav-link" href="{% url 'accounts:team_list' %}">
+                        <i class="bi bi-people me-1"></i>
+                        Team
+                    </a>
+                </li>
+                {% endif %}
+                    <!-- Profile -->
                 <li class="nav-item dropdown ms-lg-2">
                     <a class="nav-link dropdown-toggle profile-link"
                        href="#" role="button" data-bs-toggle="dropdown">

@@ -1,6 +1,6 @@
 
 from django.contrib import admin
-from .models import Warehouse, Stock, StockMovement
+from .models import Warehouse, WarehouseAssignment, Stock, StockMovement
 
 
 @admin.register(Warehouse)
@@ -93,3 +93,27 @@ class StockMovementAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(WarehouseAssignment)
+class WarehouseAssignmentAdmin(admin.ModelAdmin):
+
+    list_display = (
+        "id",
+        "user",
+        "warehouse",
+        "assigned_by",
+        "created_at",
+    )
+
+    search_fields = (
+        "user__username",
+        "warehouse__name",
+    )
+
+    list_filter = (
+        "warehouse",
+        "created_at",
+    )
+
+    readonly_fields = ("created_at",)
