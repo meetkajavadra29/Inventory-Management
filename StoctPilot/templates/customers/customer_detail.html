@@ -2,9 +2,9 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="container mt-4">
+<div class="container mt-4 mb-5">
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <h2>Customer Details</h2>
         <div class="d-flex gap-2">
             <a href="{% url 'customers:customer_update' customer.pk %}"
@@ -14,6 +14,7 @@
         </div>
     </div>
 
+    <!-- Customer Information -->
     <div class="card shadow-sm mb-4">
         <div class="card-body">
             <h4>{{ customer.name }}</h4>
@@ -33,35 +34,100 @@
                     <strong>Address:</strong> {{ customer.address|default:"-" }}
                 </div>
                 <div class="col-md-6 mb-3">
-                    <strong>Customer Since:</strong> {{ customer.created_at|date:"d M Y" }}
+                    <strong>Customer Since:</strong>
+                    {{ customer.created_at|date:"d M Y" }}
                 </div>
             </div>
         </div>
     </div>
 
+    <!-- Purchase Summary -->
     <div class="row mb-4">
-        <div class="col-md-6 mb-3">
-            <div class="card shadow-sm">
+
+        <div class="col-md-3 mb-3">
+            <div class="card shadow-sm h-100">
                 <div class="card-body">
-                    <h6>Total Sales</h6>
+                    <h6 class="text-muted">Successful Purchases</h6>
                     <h3>{{ summary.total_sales|default:0 }}</h3>
                 </div>
             </div>
         </div>
 
-        <div class="col-md-6 mb-3">
-            <div class="card shadow-sm">
+        <div class="col-md-3 mb-3">
+            <div class="card shadow-sm h-100">
                 <div class="card-body">
-                    <h6>Total Sales Value</h6>
+                    <h6 class="text-muted">Total Purchased</h6>
                     <h3>₹{{ summary.total_amount|default:0|floatformat:2 }}</h3>
                 </div>
             </div>
         </div>
+
+        <div class="col-md-3 mb-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Last Purchase</h6>
+                    <h5>
+                        {% if last_purchase_date %}
+                            {{ last_purchase_date|date:"d M Y" }}
+                        {% else %}
+                            -
+                        {% endif %}
+                    </h5>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3 mb-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Products Purchased</h6>
+                    <h3>{{ purchase_items|length }}</h3>
+                </div>
+            </div>
+        </div>
+
     </div>
 
-    <div class="card shadow-sm">
+    <!-- Product-wise Purchase History -->
+    <div class="card shadow-sm mb-4">
         <div class="card-body">
-            <h5 class="mb-3">Sales History</h5>
+            <h5 class="mb-3">Product Purchase History</h5>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Product</th>
+                            <th>Variant</th>
+                            <th>Total Quantity</th>
+                            <th>Purchase Value</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in purchase_items %}
+                        <tr>
+                            <td>{{ item.product__name }}</td>
+                            <td>{{ item.variant__name|default:"-" }}</td>
+                            <td>{{ item.total_quantity }}</td>
+                            <td>₹{{ item.purchase_value|floatformat:2 }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="text-center py-4">
+                                No product purchase history found.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Invoice History -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <h5 class="mb-3">Invoice History</h5>
 
             <div class="table-responsive">
                 <table class="table table-hover align-middle">
@@ -84,14 +150,14 @@
                             <td>
                                 <a href="{% url 'sale_detail' sale.pk %}"
                                    class="btn btn-sm btn-outline-primary">
-                                    View Sale
+                                    View Invoice
                                 </a>
                             </td>
                         </tr>
                         {% empty %}
                         <tr>
                             <td colspan="5" class="text-center py-4">
-                                No sales found for this customer.
+                                No successful purchases found for this customer.
                             </td>
                         </tr>
                         {% endfor %}
@@ -101,7 +167,8 @@
         </div>
     </div>
 
-    <div class="card border-danger mt-4 mb-4">
+    <!-- Delete Customer -->
+    <div class="card border-danger mb-4">
         <div class="card-body">
             <h5 class="text-danger">Delete Customer</h5>
             <p class="text-muted">

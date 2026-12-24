@@ -10,7 +10,7 @@ from notifications.activity import log_activity
 
 from .models import Customer
 from .forms import CustomerForm
-
+from sales.models import Sale, SaleItem
 
 def get_customer_audit_values(customer):
     return {
@@ -153,6 +153,7 @@ def customer_update(request, pk):
 
 
 
+
 @login_required
 def customer_detail(request, pk):
     business = get_user_business(request.user)
@@ -163,19 +164,49 @@ def customer_detail(request, pk):
         business=business,
     )
 
-    sales = customer.sales.filter(
-        business=business
+    successful_statuses = [
+        Sale.Status.CONFIRMED,
+        Sale.Status.COMPLETED,
+    ]
+
+    # Successful invoice history for this customer and business.
+    sales = Sale.objects.filter(
+        customer=customer,
+        business=business,
+        status__in=successful_statuses,
     ).order_by("-sale_date", "-created_at")
 
+    # Overall purchase summary.
     summary = sales.aggregate(
         total_sales=Count("id"),
         total_amount=Sum("total_amount"),
     )
 
+    # Date of the most recent successful purchase.
+    last_purchase_date = sales.values_list(
+        "sale_date",
+        flat=True,
+    ).first()
+
+    # Product and variant-wise purchase history.
+    purchase_items = SaleItem.objects.filter(
+        sale__customer=customer,
+        sale__business=business,
+        sale__status__in=successful_statuses,
+    ).values(
+        "product__name",
+        "variant__name",
+    ).annotate(
+        total_quantity=Sum("quantity"),
+        purchase_value=Sum("subtotal"),
+    ).order_by("-purchase_value")
+
     return render(request, "customers/customer_detail.html", {
         "customer": customer,
         "sales": sales,
         "summary": summary,
+        "last_purchase_date": last_purchase_date,
+        "purchase_items": purchase_items,
     })
 
 
