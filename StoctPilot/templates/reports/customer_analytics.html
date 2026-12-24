@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4 mb-5">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2>Customer Analytics</h2>
+            <p class="text-muted mb-0">
+                Customer activity and sales performance overview
+            </p>
+        </div>
+
+        <button onclick="window.print()" class="btn btn-outline-primary">
+            <i class="bi bi-printer"></i> Print Report
+        </button>
+    </div>
+
+    <!-- Customer Summary -->
+    <h5 class="mb-3">Customer Summary</h5>
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Total Customers</p>
+                    <h3>{{ total_customers }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-1">New Customers This Month</p>
+                    <h3 class="text-primary">{{ new_customers }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Repeat Customers</p>
+                    <h3 class="text-success">{{ repeat_customers }}</h3>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Sales Summary -->
+    <h5 class="mb-3">Sales Summary</h5>
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Successful Sales</p>
+                    <h3>{{ total_sales }}</h3>
+                    <small class="text-muted">Confirmed and completed invoices</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-1">Total Sales Revenue</p>
+                    <h3 class="text-success">
+                        ₹{{ total_revenue|floatformat:2 }}
+                    </h3>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Top Customers -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-body">
+            <h5 class="mb-0">Top 10 Customers by Purchase Value</h5>
+        </div>
+
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Customer</th>
+                            <th>Phone</th>
+                            <th>Successful Purchases</th>
+                            <th>Total Purchase Value</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for customer in top_customers %}
+                        <tr>
+                            <td>{{ forloop.counter }}</td>
+                            <td>{{ customer.name }}</td>
+                            <td>{{ customer.phone }}</td>
+                            <td>{{ customer.total_sales }}</td>
+                            <td>
+                                ₹{{ customer.sales_value|default:0|floatformat:2 }}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-4">
+                                No customer purchase records found.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Monthly Sales Trend -->
+    <div class="card shadow-sm">
+        <div class="card-header bg-body">
+            <h5 class="mb-0">Monthly Sales Trend — {{ report_year }}</h5>
+        </div>
+
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Month</th>
+                            <th>Number of Sales</th>
+                            <th>Revenue</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for item in monthly_sales %}
+                        <tr>
+                            <td>{{ forloop.counter }}</td>
+                            <td>{{ item.month|date:"F" }}</td>
+                            <td>{{ item.sales_count }}</td>
+                            <td>
+                                ₹{{ item.revenue|floatformat:2 }}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="text-center text-muted py-4">
+                                No successful sales found for {{ report_year }}.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<style>
+    @page {
+        size: A4 portrait;
+        margin: 12mm;
+    }
+
+    @media print {
+        html, body {
+            width: 100%;
+            margin: 0 !important;
+            padding: 0 !important;
+            font-size: 10px !important;
+            color: #000 !important;
+            background: #fff !important;
+        }
+
+        .navbar,
+        footer,
+        button,
+        .btn {
+            display: none !important;
+        }
+
+        .container {
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+
+        .card {
+            box-shadow: none !important;
+            break-inside: avoid;
+        }
+
+        h2 {
+            font-size: 22px !important;
+        }
+
+        h5 {
+            font-size: 14px !important;
+        }
+
+        table {
+            font-size: 10px !important;
+        }
+    }
+</style>
+{% endblock %}

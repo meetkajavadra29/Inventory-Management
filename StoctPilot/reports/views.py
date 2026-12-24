@@ -1,10 +1,13 @@
-
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Sum
+from django.db.models import Count, Sum, Q
+from django.db.models.functions import TruncMonth
 from django.shortcuts import render
+from django.utils import timezone
 
 from core.permissions import get_user_business
-from sales.models import SalesReturn, SalesReturnItem
+from customers.models import Customer
+from sales.models import Sale, SalesReturn, SalesReturnItem
+
 
 
 @login_required
@@ -101,5 +104,97 @@ def sales_return_report(request):
     return render(
         request,
         "reports/sales_return_report.html",
+        context,
+    )
+
+
+@login_required
+def customer_analytics_report(request):
+    business = get_user_business(request.user)
+
+    # Only successful sales are included.
+    valid_statuses = [
+        Sale.Status.CONFIRMED,
+        Sale.Status.COMPLETED,
+    ]
+
+    valid_sales = Sale.objects.filter(
+        business=business,
+        status__in=valid_statuses,
+    )
+
+    today = timezone.localdate()
+    month_start = today.replace(day=1)
+
+    # Customer statistics.
+    customers = Customer.objects.filter(
+        business=business
+    ).annotate(
+        total_sales=Count(
+            "sales",
+            filter=Q(sales__business=business,
+                     sales__status__in=valid_statuses),
+            distinct=True,
+        ),
+        sales_value=Sum(
+            "sales__total_amount",
+            filter=Q(sales__business=business,
+                     sales__status__in=valid_statuses),
+        ),
+    ).order_by("-sales_value", "name")
+
+    total_customers = customers.count()
+
+    new_customers = Customer.objects.filter(
+        business=business,
+        created_at__date__gte=month_start,
+        created_at__date__lte=today,
+    ).count()
+
+    repeat_customers = customers.filter(
+        total_sales__gte=2
+    ).count()
+
+    sales_summary = valid_sales.aggregate(
+        total_sales=Count("id"),
+        total_revenue=Sum("total_amount"),
+    )
+
+    total_sales = sales_summary["total_sales"] or 0
+    total_revenue = sales_summary["total_revenue"] or 0
+
+    # Top 10 customers.
+    top_customers = customers.filter(
+        total_sales__gt=0
+    )[:10]
+
+    # Monthly sales trend for the current calendar year.
+    monthly_sales = (
+        valid_sales.filter(
+            sale_date__year=today.year
+        )
+        .annotate(month=TruncMonth("sale_date"))
+        .values("month")
+        .annotate(
+            sales_count=Count("id"),
+            revenue=Sum("total_amount"),
+        )
+        .order_by("month")
+    )
+
+    context = {
+        "total_customers": total_customers,
+        "new_customers": new_customers,
+        "repeat_customers": repeat_customers,
+        "total_sales": total_sales,
+        "total_revenue": total_revenue,
+        "top_customers": top_customers,
+        "monthly_sales": monthly_sales,
+        "report_year": today.year,
+    }
+
+    return render(
+        request,
+        "reports/customer_analytics.html",
         context,
     )
