@@ -112,6 +112,7 @@ def sale_create(request):
                     },
                 )
 
+
                 if not created:
                     customer.name = sale_form.cleaned_data["customer_name"]
                     customer.email = (
@@ -123,6 +124,25 @@ def sale_create(request):
                         or customer.address
                     )
                     customer.save()
+                
+                if created:
+                    log_activity(
+                        business=business,
+                        user=request.user,
+                        action="CUSTOMER_CREATED",
+                        table_name="Customer",
+                        record_id=customer.pk,
+                        description=f"Customer {customer.name} created through sale.",
+                        old_values={},
+                        new_values={
+                            "name": customer.name,
+                            "phone": customer.phone,
+                            "email": customer.email,
+                            "address": customer.address,
+                            "gst_number": customer.gst_number,
+                        },
+                        object_repr=str(customer),
+                    )
 
                 warehouse = sale_form.cleaned_data["warehouse"]
 

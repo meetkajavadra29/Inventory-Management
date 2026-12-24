@@ -152,7 +152,31 @@ def purchase_create(request):
                             )
                             for item in calculated_items
                         ])
-
+                                                # Record purchase creation in audit log.
+                        log_activity(
+                            business=business,
+                            user=request.user,
+                            action="PURCHASE_CREATED",
+                            table_name="Purchase",
+                            record_id=purchase.pk,
+                            description=(
+                                f"Purchase {purchase.purchase_number} created. "
+                                f"Total amount: ₹{purchase.total_amount}."
+                            ),
+                            old_values={},
+                            new_values={
+                                "purchase_number": purchase.purchase_number,
+                                "supplier": str(purchase.supplier),
+                                "warehouse": str(purchase.warehouse),
+                                "subtotal": str(purchase.subtotal),
+                                "tax_amount": str(purchase.tax_amount),
+                                "discount": str(purchase.discount),
+                                "total_amount": str(purchase.total_amount),
+                                "status": purchase.status,
+                                "item_count": len(calculated_items),
+                            },
+                            object_repr=purchase.purchase_number,
+                        )
                     messages.success(
                         request,
                         f"Purchase order {purchase_number} created successfully.",

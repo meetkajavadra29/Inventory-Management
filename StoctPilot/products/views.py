@@ -154,7 +154,7 @@ def product_create(request):
                     ),
                     "purchase_price": str(product.purchase_price),
                     "selling_price": str(product.selling_price),
-                    "min_stock": product.min_stock,
+                   "minimum_stock": product.minimum_stock,
                 },
                 object_repr=f"{product.name} ({product.sku})",
             )    
@@ -224,7 +224,7 @@ def product_update(request, pk):
                 ),
                 "purchase_price": str(product.purchase_price),
                 "selling_price": str(product.selling_price),
-                "min_stock": product.min_stock,
+                "minimum_stock": product.minimum_stock,
                 "image": old_image_name,
             }
 
@@ -262,7 +262,7 @@ def product_update(request, pk):
                     ),
                     "purchase_price": str(updated_product.purchase_price),
                     "selling_price": str(updated_product.selling_price),
-                    "min_stock": updated_product.min_stock,
+                    "minimum_stock": updated_product.minimum_stock,
                     "image": new_image_name,
                 },
                 object_repr=(
@@ -319,7 +319,7 @@ def product_delete(request, pk):
             ),
             "purchase_price": str(product.purchase_price),
             "selling_price": str(product.selling_price),
-            "min_stock": product.min_stock,
+            "minimum_stock": product.minimum_stock,
             "image": image_name,
         }
 

@@ -1,0 +1,124 @@
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Customer Details</h2>
+        <div class="d-flex gap-2">
+            <a href="{% url 'customers:customer_update' customer.pk %}"
+               class="btn btn-primary">Edit Customer</a>
+            <a href="{% url 'customers:customer_list' %}"
+               class="btn btn-secondary">Back</a>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <h4>{{ customer.name }}</h4>
+            <hr>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <strong>Phone:</strong> {{ customer.phone }}
+                </div>
+                <div class="col-md-6 mb-3">
+                    <strong>Email:</strong> {{ customer.email|default:"-" }}
+                </div>
+                <div class="col-md-6 mb-3">
+                    <strong>GST Number:</strong> {{ customer.gst_number|default:"-" }}
+                </div>
+                <div class="col-md-6 mb-3">
+                    <strong>Address:</strong> {{ customer.address|default:"-" }}
+                </div>
+                <div class="col-md-6 mb-3">
+                    <strong>Customer Since:</strong> {{ customer.created_at|date:"d M Y" }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-md-6 mb-3">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <h6>Total Sales</h6>
+                    <h3>{{ summary.total_sales|default:0 }}</h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 mb-3">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <h6>Total Sales Value</h6>
+                    <h3>₹{{ summary.total_amount|default:0|floatformat:2 }}</h3>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <h5 class="mb-3">Sales History</h5>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Invoice Number</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th>Total Amount</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for sale in sales %}
+                        <tr>
+                            <td>{{ sale.invoice_number }}</td>
+                            <td>{{ sale.sale_date|date:"d M Y" }}</td>
+                            <td>{{ sale.get_status_display }}</td>
+                            <td>₹{{ sale.total_amount|floatformat:2 }}</td>
+                            <td>
+                                <a href="{% url 'sale_detail' sale.pk %}"
+                                   class="btn btn-sm btn-outline-primary">
+                                    View Sale
+                                </a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="text-center py-4">
+                                No sales found for this customer.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-danger mt-4 mb-4">
+        <div class="card-body">
+            <h5 class="text-danger">Delete Customer</h5>
+            <p class="text-muted">
+                Deleting this customer will preserve historical sales,
+                but those sales will no longer link to this customer.
+            </p>
+
+            <form method="POST"
+                  action="{% url 'customers:customer_delete' customer.pk %}"
+                  onsubmit="return confirm('Are you sure you want to delete this customer?');">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-danger">
+                    Delete Customer
+                </button>
+            </form>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
