@@ -5,12 +5,12 @@ from django.db.models import F, Q, Case, When, Value,CharField
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.decorators.http import require_POST
 
-from core.permissions import get_user_business
+from core.permissions import get_user_business, get_user_warehouses
 from .models import Warehouse,Stock,StockMovement
 from .forms import WarehouseForm, StockAdjustmentForm,WarehouseTransferForm
 from django.contrib import messages
 from django.db import transaction
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from notifications.activity import log_activity
 
 
@@ -18,9 +18,13 @@ from notifications.activity import log_activity
 def warehouse_list(request):
     business = get_user_business(request.user)
 
-    warehouses = Warehouse.objects.filter(
-        business=business
-    )
+    if request.user.role == "ADMIN":
+        warehouses = Warehouse.objects.filter(business=business)
+    else:
+        warehouses = get_user_warehouses(
+            request.user,
+            active_only=False,
+        )
 
     # Search by warehouse name or location
     search_query = request.GET.get("q", "").strip()[:100]
@@ -65,8 +69,13 @@ def warehouse_list(request):
     )
 
 
+
 @login_required
 def warehouse_create(request):
+    if request.user.role != "ADMIN":
+        raise PermissionDenied(
+            "Only administrators can create warehouses."
+        )
     business = get_user_business(request.user)
 
     if request.method == "POST":
@@ -94,6 +103,11 @@ def warehouse_create(request):
 
 @login_required
 def warehouse_update(request, pk):
+    if request.user.role != "ADMIN":
+        raise PermissionDenied(
+            "Only administrators can edit warehouses."
+        )
+
     business = get_user_business(request.user)
 
     warehouse = get_object_or_404(
@@ -133,6 +147,11 @@ def warehouse_update(request, pk):
 @login_required
 @require_POST
 def warehouse_toggle_status(request, pk):
+    if request.user.role != "ADMIN":
+        raise PermissionDenied(
+            "Only administrators can change warehouse status."
+        )
+
     business = get_user_business(request.user)
 
     warehouse = get_object_or_404(
@@ -149,13 +168,14 @@ def warehouse_toggle_status(request, pk):
 @login_required
 def stock_overview(request):
     business = get_user_business(request.user)
-
+    warehouses = get_user_warehouses(
+        request.user,
+        active_only=False,
+    ).order_by("name")
     stocks = Stock.objects.filter(
         warehouse__business=business,
+        warehouse__in=warehouses,
         product__business=business,
-    ).select_related(
-        "warehouse",
-        "product",
     )
 
     # Search product name, SKU or barcode
@@ -171,9 +191,6 @@ def stock_overview(request):
     # Filter by warehouse
     warehouse_id = request.GET.get("warehouse", "").strip()
 
-    warehouses = Warehouse.objects.filter(
-        business=business
-    ).order_by("name")
 
     if warehouse_id.isdigit():
         stocks = stocks.filter(warehouse_id=int(warehouse_id))
@@ -232,13 +249,13 @@ def stock_overview(request):
 @login_required
 def stock_movement_history(request):
     business = get_user_business(request.user)
-
+    warehouses = get_user_warehouses(
+        request.user,
+        active_only=False
+    ).order_by("name")
     movements = StockMovement.objects.filter(
-        business=business
-    ).select_related(
-        "product",
-        "warehouse",
-        "created_by",
+        business=business,
+        warehouse__in=warehouses,
     )
 
     # Search by product name, SKU or barcode
@@ -253,10 +270,6 @@ def stock_movement_history(request):
 
     # Filter by warehouse
     warehouse_id = request.GET.get("warehouse", "").strip()
-
-    warehouses = Warehouse.objects.filter(
-        business=business
-    ).order_by("name")
 
     if warehouse_id.isdigit():
         movements = movements.filter(
@@ -308,8 +321,13 @@ def stock_movement_history(request):
     )
 
 
+
 @login_required
 def stock_adjustment_create(request):
+    if request.user.role not in ["ADMIN", "MANAGER"]:
+        raise PermissionDenied(
+            "You do not have permission to adjust stock."
+        )
 
     business = get_user_business(request.user)
 
@@ -317,10 +335,10 @@ def stock_adjustment_create(request):
         form = StockAdjustmentForm(
             request.POST,
             business=business,
+            user=request.user,
         )
 
         if form.is_valid():
-
             product = form.cleaned_data["product"]
             variant = form.cleaned_data.get("variant")
             warehouse = form.cleaned_data["warehouse"]
@@ -329,7 +347,6 @@ def stock_adjustment_create(request):
 
             try:
                 with transaction.atomic():
-
                     stock, created = Stock.objects.get_or_create(
                         warehouse=warehouse,
                         product=product,
@@ -342,7 +359,6 @@ def stock_adjustment_create(request):
                     )
 
                     stock_before = stock.quantity
-
                     difference = actual_quantity - stock_before
 
                     if difference == 0:
@@ -389,12 +405,8 @@ def stock_adjustment_create(request):
                             f"Quantity changed from {stock_before} "
                             f"to {stock_after}. Reason: {reason}"
                         ),
-                        old_values={
-                            "quantity": stock_before,
-                        },
-                        new_values={
-                            "quantity": stock_after,
-                        },
+                        old_values={"quantity": stock_before},
+                        new_values={"quantity": stock_after},
                         object_repr=(
                             f"{product.name}"
                             f"{f' ({variant})' if variant else ''} - {warehouse.name}"
@@ -413,7 +425,10 @@ def stock_adjustment_create(request):
                     form.add_error(None, error)
 
     else:
-        form = StockAdjustmentForm(business=business)
+        form = StockAdjustmentForm(
+            business=business,
+            user=request.user,
+        )
 
     return render(
         request,
@@ -425,8 +440,13 @@ def stock_adjustment_create(request):
     )
 
 
+
 @login_required
 def warehouse_transfer_create(request):
+    if request.user.role not in ["ADMIN", "MANAGER"]:
+        raise PermissionDenied(
+            "You do not have permission to transfer stock."
+        )
 
     business = get_user_business(request.user)
 
@@ -434,10 +454,10 @@ def warehouse_transfer_create(request):
         form = WarehouseTransferForm(
             request.POST,
             business=business,
+            user=request.user,
         )
 
         if form.is_valid():
-
             product = form.cleaned_data["product"]
             variant = form.cleaned_data.get("variant")
             source = form.cleaned_data["source_warehouse"]
@@ -447,7 +467,6 @@ def warehouse_transfer_create(request):
 
             try:
                 with transaction.atomic():
-
                     source_stock = Stock.objects.select_for_update().filter(
                         warehouse=source,
                         product=product,
@@ -492,7 +511,6 @@ def warehouse_transfer_create(request):
                         update_fields=["quantity", "updated_at"]
                     )
 
-                    # Record source movement.
                     transfer_reference = StockMovement.objects.create(
                         business=business,
                         warehouse=source,
@@ -507,7 +525,6 @@ def warehouse_transfer_create(request):
                         created_by=request.user,
                     )
 
-                    # Record destination movement.
                     StockMovement.objects.create(
                         business=business,
                         warehouse=destination,
@@ -552,6 +569,7 @@ def warehouse_transfer_create(request):
                             f"{source.name} → {destination.name}"
                         ),
                     )
+
                 messages.success(
                     request,
                     "Warehouse transfer completed successfully."
@@ -563,7 +581,10 @@ def warehouse_transfer_create(request):
                 form.add_error(None, error)
 
     else:
-        form = WarehouseTransferForm(business=business)
+        form = WarehouseTransferForm(
+            business=business,
+            user=request.user,
+        )
 
     return render(
         request,

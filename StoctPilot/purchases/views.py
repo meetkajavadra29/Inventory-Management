@@ -3,20 +3,23 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
-from django.shortcuts import render, redirect
-from django.utils import timezone
-
-from core.permissions import get_user_business
-from .models import Purchase, PurchaseItem
-from .forms import PurchaseForm, PurchaseItemFormSet, PurchaseReceiveItemFormSet
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q
-from django.shortcuts import get_object_or_404
+from django.shortcuts import render, redirect, get_object_or_404
+from django.utils import timezone
 from django.views.decorators.http import require_POST
+
+from core.permissions import get_user_business, get_user_warehouses
+from .models import Purchase, PurchaseItem
+from .forms import (
+    PurchaseForm,
+    PurchaseItemFormSet,
+    PurchaseReceiveItemFormSet,
+)
 from inventory.models import Stock, StockMovement
 from notifications.activity import log_activity
-
 
 
 def money(value):
@@ -26,14 +29,52 @@ def money(value):
     )
 
 
+def get_accessible_purchases(user, business):
+    """
+    Return purchases belonging to warehouses accessible by the user.
+    Admin sees all business warehouses.
+    Manager and Staff see assigned warehouses only.
+    """
+    warehouses = get_user_warehouses(
+        user,
+        active_only=False,
+    )
+
+    return Purchase.objects.filter(
+        business=business,
+        warehouse__in=warehouses,
+    )
+
+
+def get_accessible_purchase(user, business, pk, lock=False):
+    """
+    Fetch a purchase only if the user can access its warehouse.
+    """
+    purchases = get_accessible_purchases(user, business)
+
+    if lock:
+        purchases = purchases.select_for_update()
+
+    return get_object_or_404(
+        purchases.select_related("warehouse", "supplier"),
+        pk=pk,
+    )
+
+
 @login_required
 def purchase_create(request):
     business = get_user_business(request.user)
+
+    if request.user.role not in ["ADMIN", "MANAGER"]:
+        raise PermissionDenied(
+            "You do not have permission to create purchases."
+        )
 
     if request.method == "POST":
         purchase_form = PurchaseForm(
             request.POST,
             business=business,
+            user=request.user,
         )
 
         item_formset = PurchaseItemFormSet(
@@ -46,14 +87,17 @@ def purchase_create(request):
             items_data = [
                 form.cleaned_data
                 for form in item_formset.forms
-                if form.cleaned_data and not form.cleaned_data.get("DELETE", False)
+                if form.cleaned_data
+                and not form.cleaned_data.get("DELETE", False)
             ]
 
-            # Prevent duplicate products in the same purchase.
             item_keys = [
-                    (item["product"].pk, item["variant"].pk if item.get("variant") else None)
-                    for item in items_data
-                ]
+                (
+                    item["product"].pk,
+                    item["variant"].pk if item.get("variant") else None,
+                )
+                for item in items_data
+            ]
 
             if len(item_keys) != len(set(item_keys)):
                 messages.error(
@@ -64,7 +108,6 @@ def purchase_create(request):
             else:
                 subtotal = Decimal("0.00")
                 tax_amount = Decimal("0.00")
-
                 calculated_items = []
 
                 for item in items_data:
@@ -73,6 +116,7 @@ def purchase_create(request):
                     tax_rate = item.get("tax_rate") or Decimal("0")
 
                     item_subtotal = money(unit_price * quantity)
+
                     item_tax = money(
                         item_subtotal * tax_rate / Decimal("100")
                     )
@@ -93,7 +137,8 @@ def purchase_create(request):
                 tax_amount = money(tax_amount)
 
                 discount = money(
-                    purchase_form.cleaned_data.get("discount") or Decimal("0")
+                    purchase_form.cleaned_data.get("discount")
+                    or Decimal("0")
                 )
 
                 if discount > subtotal + tax_amount:
@@ -136,7 +181,9 @@ def purchase_create(request):
                             discount=discount,
                             total_amount=total_amount,
                             status=Purchase.Status.DRAFT,
-                            purchase_date=purchase_form.cleaned_data["purchase_date"],
+                            purchase_date=purchase_form.cleaned_data[
+                                "purchase_date"
+                            ],
                             created_by=request.user,
                         )
 
@@ -152,7 +199,7 @@ def purchase_create(request):
                             )
                             for item in calculated_items
                         ])
-                                                # Record purchase creation in audit log.
+
                         log_activity(
                             business=business,
                             user=request.user,
@@ -177,6 +224,7 @@ def purchase_create(request):
                             },
                             object_repr=purchase.purchase_number,
                         )
+
                     messages.success(
                         request,
                         f"Purchase order {purchase_number} created successfully.",
@@ -185,7 +233,11 @@ def purchase_create(request):
                     return redirect("purchase_list")
 
     else:
-        purchase_form = PurchaseForm(business=business)
+        purchase_form = PurchaseForm(
+            business=business,
+            user=request.user,
+        )
+
         item_formset = PurchaseItemFormSet(
             form_kwargs={"business": business},
         )
@@ -196,15 +248,13 @@ def purchase_create(request):
     })
 
 
-
-
-
 @login_required
 def purchase_list(request):
     business = get_user_business(request.user)
 
-    purchases = Purchase.objects.filter(
-        business=business
+    purchases = get_accessible_purchases(
+        request.user,
+        business,
     ).select_related(
         "supplier",
         "warehouse",
@@ -215,8 +265,8 @@ def purchase_list(request):
 
     if search_query:
         purchases = purchases.filter(
-            Q(purchase_number__icontains=search_query) |
-            Q(supplier__name__icontains=search_query)
+            Q(purchase_number__icontains=search_query)
+            | Q(supplier__name__icontains=search_query)
         )
 
     status = request.GET.get("status", "").strip()
@@ -241,20 +291,23 @@ def purchase_list(request):
         "status_choices": Purchase.Status.choices,
     })
 
+
 @login_required
 def purchase_detail(request, pk):
     business = get_user_business(request.user)
 
     purchase = get_object_or_404(
-        Purchase.objects.select_related(
+        get_accessible_purchases(request.user, business)
+        .select_related(
             "supplier",
             "warehouse",
             "created_by",
-        ).prefetch_related(
+        )
+        .prefetch_related(
             "items__product",
+            "items__variant",
         ),
         pk=pk,
-        business=business,
     )
 
     return render(
@@ -263,19 +316,26 @@ def purchase_detail(request, pk):
         {
             "purchase": purchase,
             "items": purchase.items.all(),
-        }
+        },
     )
+
 
 @login_required
 @require_POST
 def purchase_mark_ordered(request, pk):
     business = get_user_business(request.user)
 
+    if request.user.role not in ["ADMIN", "MANAGER"]:
+        raise PermissionDenied(
+            "You do not have permission to mark purchases as ordered."
+        )
+
     with transaction.atomic():
-        purchase = get_object_or_404(
-            Purchase.objects.select_for_update(),
-            pk=pk,
-            business=business,
+        purchase = get_accessible_purchase(
+            request.user,
+            business,
+            pk,
+            lock=True,
         )
 
         if purchase.status != Purchase.Status.DRAFT:
@@ -284,8 +344,26 @@ def purchase_mark_ordered(request, pk):
                 "Only draft purchases can be marked as ordered.",
             )
         else:
+            previous_status = purchase.status
             purchase.status = Purchase.Status.ORDERED
-            purchase.save(update_fields=["status", "updated_at"])
+
+            purchase.save(
+                update_fields=["status", "updated_at"]
+            )
+
+            log_activity(
+                business=business,
+                user=request.user,
+                action="PURCHASE_MARKED_ORDERED",
+                table_name="Purchase",
+                record_id=purchase.pk,
+                description=(
+                    f"Purchase {purchase.purchase_number} marked as ordered."
+                ),
+                old_values={"status": previous_status},
+                new_values={"status": purchase.status},
+                object_repr=purchase.purchase_number,
+            )
 
             messages.success(
                 request,
@@ -295,19 +373,23 @@ def purchase_mark_ordered(request, pk):
     return redirect("purchase_detail", pk=pk)
 
 
-
 @login_required
 def purchase_receive(request, pk):
     business = get_user_business(request.user)
 
-    with transaction.atomic():
-        purchase = get_object_or_404(
-            Purchase.objects.select_for_update(),
-            pk=pk,
-            business=business,
+    if request.user.role not in ["ADMIN", "MANAGER"]:
+        raise PermissionDenied(
+            "You do not have permission to receive purchases."
         )
 
-        # Allow receiving only for ordered or partially received purchases
+    with transaction.atomic():
+        purchase = get_accessible_purchase(
+            request.user,
+            business,
+            pk,
+            lock=True,
+        )
+
         if purchase.status not in [
             Purchase.Status.ORDERED,
             Purchase.Status.PARTIALLY_RECEIVED,
@@ -318,18 +400,18 @@ def purchase_receive(request, pk):
             )
             return redirect("purchase_detail", pk=pk)
 
-        # Get all purchase items
         items = list(
-                purchase.items.select_related(
-                    "product",
-                    "variant",
-                ).order_by("id")
-            )
+            purchase.items.select_related(
+                "product",
+                "variant",
+            ).order_by("id")
+        )
 
-        # Calculate remaining quantity for each item
         initial_data = [
             {
-                "remaining_quantity": item.quantity - item.received_quantity,
+                "remaining_quantity": (
+                    item.quantity - item.received_quantity
+                ),
             }
             for item in items
         ]
@@ -357,7 +439,6 @@ def purchase_receive(request, pk):
                     )
 
                 else:
-                    # Update warehouse stock and purchase item quantities
                     for item, quantity in receiving_data:
 
                         stock, created = Stock.objects.get_or_create(
@@ -384,7 +465,6 @@ def purchase_receive(request, pk):
                             update_fields=["received_quantity"]
                         )
 
-                        # Create stock movement history
                         StockMovement.objects.create(
                             business=business,
                             warehouse=purchase.warehouse,
@@ -394,14 +474,19 @@ def purchase_receive(request, pk):
                             quantity=quantity,
                             stock_before=stock_before,
                             stock_after=stock.quantity,
-                            reference_type=StockMovement.ReferenceType.PURCHASE,
+                            reference_type=(
+                                StockMovement.ReferenceType.PURCHASE
+                            ),
                             reference_id=purchase.id,
-                            notes=f"Received against purchase {purchase.purchase_number}",
+                            notes=(
+                                f"Received against purchase "
+                                f"{purchase.purchase_number}"
+                            ),
                             created_by=request.user,
                         )
 
-                    previous_status = purchase.status    
-                    # Check whether all products are fully received
+                    previous_status = purchase.status
+
                     all_received = all(
                         item.received_quantity == item.quantity
                         for item in items
@@ -411,7 +496,9 @@ def purchase_receive(request, pk):
                         purchase.status = Purchase.Status.RECEIVED
                         purchase.received_at = timezone.now()
                     else:
-                        purchase.status = Purchase.Status.PARTIALLY_RECEIVED
+                        purchase.status = (
+                            Purchase.Status.PARTIALLY_RECEIVED
+                        )
 
                     purchase.save(
                         update_fields=[
@@ -422,35 +509,37 @@ def purchase_receive(request, pk):
                     )
 
                     log_activity(
-                            business=business,
-                            user=request.user,
-                            action=(
-                                "PURCHASE_RECEIVED"
-                                if all_received
-                                else "PURCHASE_PARTIALLY_RECEIVED"
+                        business=business,
+                        user=request.user,
+                        action=(
+                            "PURCHASE_RECEIVED"
+                            if all_received
+                            else "PURCHASE_PARTIALLY_RECEIVED"
+                        ),
+                        table_name="Purchase",
+                        record_id=purchase.pk,
+                        description=(
+                            f"Purchase {purchase.purchase_number}: "
+                            f"{sum(q for _, q in receiving_data)} units received "
+                            f"at {purchase.warehouse.name}. "
+                            f"Status changed from {previous_status} "
+                            f"to {purchase.status}."
+                        ),
+                        old_values={
+                            "status": previous_status,
+                        },
+                        new_values={
+                            "status": purchase.status,
+                            "received_quantity_this_operation": sum(
+                                q for _, q in receiving_data
                             ),
-                            table_name="Purchase",
-                            record_id=purchase.pk,
-                            description=(
-                                f"Purchase {purchase.purchase_number}: "
-                                f"{sum(quantity for _, quantity in receiving_data)} units received "
-                                f"at {purchase.warehouse.name}. "
-                                f"Status changed from "
-                                f"{previous_status} to {purchase.status}."
-                            ),
-                            old_values={
-                                "status": previous_status,
-                            },
-                            new_values={
-                                "status": purchase.status,
-                                "received_quantity_this_operation": sum(
-                                    quantity for _, quantity in receiving_data
-                                ),
-                            },
-                            object_repr=(
-                                f"{purchase.purchase_number} - {purchase.warehouse.name}"
-                            ),
-                        )
+                        },
+                        object_repr=(
+                            f"{purchase.purchase_number} - "
+                            f"{purchase.warehouse.name}"
+                        ),
+                    )
+
                     messages.success(
                         request,
                         "Purchase products received and warehouse stock updated successfully.",
@@ -463,7 +552,6 @@ def purchase_receive(request, pk):
                 initial=initial_data,
             )
 
-    # Prepare rows for the receiving template
     receiving_rows = []
 
     for item, form in zip(items, formset.forms):
@@ -489,11 +577,17 @@ def purchase_receive(request, pk):
 def purchase_cancel(request, pk):
     business = get_user_business(request.user)
 
+    if request.user.role not in ["ADMIN", "MANAGER"]:
+        raise PermissionDenied(
+            "You do not have permission to cancel purchases."
+        )
+
     with transaction.atomic():
-        purchase = get_object_or_404(
-            Purchase.objects.select_for_update(),
-            pk=pk,
-            business=business,
+        purchase = get_accessible_purchase(
+            request.user,
+            business,
+            pk,
+            lock=True,
         )
 
         if purchase.status not in [
@@ -505,10 +599,25 @@ def purchase_cancel(request, pk):
                 "Only draft or ordered purchases can be cancelled.",
             )
         else:
+            previous_status = purchase.status
             purchase.status = Purchase.Status.CANCELLED
 
             purchase.save(
                 update_fields=["status", "updated_at"]
+            )
+
+            log_activity(
+                business=business,
+                user=request.user,
+                action="PURCHASE_CANCELLED",
+                table_name="Purchase",
+                record_id=purchase.pk,
+                description=(
+                    f"Purchase {purchase.purchase_number} cancelled."
+                ),
+                old_values={"status": previous_status},
+                new_values={"status": purchase.status},
+                object_repr=purchase.purchase_number,
             )
 
             messages.success(

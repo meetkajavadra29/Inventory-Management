@@ -6,6 +6,7 @@ from customers.models import Customer
 from inventory.models import Warehouse
 from products.models import Product, ProductVariant
 from sales.models import Sale, SaleItem, SalesReturnItem
+from core.permissions import get_user_warehouses
 
 class SaleForm(forms.Form):
 
@@ -72,19 +73,21 @@ class SaleForm(forms.Form):
         }),
     )
 
-    def __init__(self, *args, business=None, **kwargs):
+    def __init__(self, *args, business=None, user=None, **kwargs):
         super().__init__(*args, **kwargs)
 
-        if business is None:
-            raise ValueError("Business is required.")
+        if business is None or user is None:
+            raise ValueError("Business and user are required.")
 
         self.business = business
 
         self.fields["warehouse"].queryset = (
-            Warehouse.objects.filter(
+            get_user_warehouses(user)
+            .filter(
                 business=business,
                 is_active=True,
-            ).order_by("name")
+            )
+            .order_by("name")
         )
 
     def clean_customer_phone(self):
@@ -218,16 +221,22 @@ class SalesReturnForm(forms.Form):
         }),
     )
 
-    def __init__(self, *args, business=None, **kwargs):
+    def __init__(self, *args, business=None, user=None, **kwargs):
         super().__init__(*args, **kwargs)
 
-        if business is None:
-            raise ValueError("Business is required.")
+        if business is None or user is None:
+            raise ValueError("Business and user are required.")
 
         self.business = business
 
+        accessible_warehouses = get_user_warehouses(
+            user,
+            active_only=False,
+        )
+
         self.fields["sale"].queryset = Sale.objects.filter(
             business=business,
+            warehouse__in=accessible_warehouses,
             status__in=[
                 Sale.Status.CONFIRMED,
                 Sale.Status.COMPLETED,

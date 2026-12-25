@@ -1,23 +1,31 @@
 
 from decimal import Decimal
 from uuid import uuid4
+from io import BytesIO
+from xml.sax.saxutils import escape
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
+from django.http import HttpResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from core.permissions import get_user_business
+
+from core.permissions import get_user_business, get_user_warehouses
 from customers.models import Customer
 from inventory.models import Stock, StockMovement
+from notifications.activity import log_activity
+
 from .models import (
     Sale,
     SaleItem,
     SalesReturn,
     SalesReturnItem,
 )
+
 from .forms import (
     SaleForm,
     SaleItemFormSet,
@@ -25,10 +33,6 @@ from .forms import (
     SalesReturnItemFormSet,
     SalesReturnApprovalItemFormSet,
 )
-from io import BytesIO
-from xml.sax.saxutils import escape
-
-from django.http import HttpResponse
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_RIGHT
@@ -42,16 +46,51 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
-from notifications.activity import log_activity
 
+
+# ==========================================================
+# ACCESSIBLE SALES AND RETURNS
+# ==========================================================
+
+def get_accessible_sales(user, business):
+    warehouses = get_user_warehouses(
+        user,
+        active_only=False,
+    )
+
+    return Sale.objects.filter(
+        business=business,
+        warehouse__in=warehouses,
+    )
+
+
+def get_accessible_sales_return_queryset(user, business):
+    warehouses = get_user_warehouses(
+        user,
+        active_only=False,
+    )
+
+    return SalesReturn.objects.filter(
+        business=business,
+        sale__warehouse__in=warehouses,
+    )
+
+
+# ==========================================================
+# SALE LIST
+# ==========================================================
 
 @login_required
 def sale_list(request):
     business = get_user_business(request.user)
 
-    sales = Sale.objects.filter(
-        business=business
-    ).select_related("customer", "warehouse")
+    sales = get_accessible_sales(
+        request.user,
+        business,
+    ).select_related(
+        "customer",
+        "warehouse",
+    )
 
     search = request.GET.get("q", "").strip()
     status = request.GET.get("status", "").strip()
@@ -79,15 +118,20 @@ def sale_list(request):
     return render(request, "sales/sale_list.html", context)
 
 
+# ==========================================================
+# CREATE SALE
+# ==========================================================
 
 @login_required
 def sale_create(request):
     business = get_user_business(request.user)
 
     if request.method == "POST":
+
         sale_form = SaleForm(
             request.POST,
             business=business,
+            user=request.user,
         )
 
         item_formset = SaleItemFormSet(
@@ -112,7 +156,6 @@ def sale_create(request):
                     },
                 )
 
-
                 if not created:
                     customer.name = sale_form.cleaned_data["customer_name"]
                     customer.email = (
@@ -124,7 +167,7 @@ def sale_create(request):
                         or customer.address
                     )
                     customer.save()
-                
+
                 if created:
                     log_activity(
                         business=business,
@@ -132,7 +175,9 @@ def sale_create(request):
                         action="CUSTOMER_CREATED",
                         table_name="Customer",
                         record_id=customer.pk,
-                        description=f"Customer {customer.name} created through sale.",
+                        description=(
+                            f"Customer {customer.name} created through sale."
+                        ),
                         old_values={},
                         new_values={
                             "name": customer.name,
@@ -166,6 +211,7 @@ def sale_create(request):
                 total_tax = Decimal("0")
 
                 for item_form in item_formset:
+
                     if not item_form.cleaned_data:
                         continue
 
@@ -173,8 +219,10 @@ def sale_create(request):
                     variant = item_form.cleaned_data.get("variant")
                     quantity = item_form.cleaned_data["quantity"]
                     unit_price = item_form.cleaned_data["unit_price"]
+
                     tax_rate = (
-                        item_form.cleaned_data["tax_rate"] or Decimal("0")
+                        item_form.cleaned_data["tax_rate"]
+                        or Decimal("0")
                     )
 
                     line_subtotal = unit_price * quantity
@@ -198,18 +246,23 @@ def sale_create(request):
                     total_tax += line_tax
 
                 if sale.discount > subtotal + total_tax:
+
                     sale_form.add_error(
                         "discount",
                         "Discount cannot exceed the sale total.",
                     )
+
                     transaction.set_rollback(True)
 
                 else:
+
                     sale.subtotal = subtotal
                     sale.tax_amount = total_tax
+
                     sale.total_amount = (
                         subtotal + total_tax - sale.discount
                     )
+
                     sale.save()
 
                     log_activity(
@@ -234,8 +287,11 @@ def sale_create(request):
                             "total_amount": str(sale.total_amount),
                             "status": sale.status,
                         },
-                        object_repr=f"{sale.invoice_number} - {customer.name}",
+                        object_repr=(
+                            f"{sale.invoice_number} - {customer.name}"
+                        ),
                     )
+
                     messages.success(
                         request,
                         f"Sale {sale.invoice_number} created successfully.",
@@ -244,7 +300,11 @@ def sale_create(request):
                     return redirect("sale_list")
 
     else:
-        sale_form = SaleForm(business=business)
+
+        sale_form = SaleForm(
+            business=business,
+            user=request.user,
+        )
 
         item_formset = SaleItemFormSet(
             prefix="form",
@@ -259,6 +319,9 @@ def sale_create(request):
     return render(request, "sales/sale_form.html", context)
 
 
+# ==========================================================
+# CONFIRM SALE AND DEDUCT STOCK
+# ==========================================================
 
 @login_required
 @require_POST
@@ -268,13 +331,18 @@ def sale_confirm(request, sale_id):
     with transaction.atomic():
 
         sale = get_object_or_404(
-            Sale.objects.select_for_update(),
+            get_accessible_sales(
+                request.user,
+                business,
+            ).select_for_update(),
             id=sale_id,
-            business=business,
         )
 
         if sale.status != Sale.Status.DRAFT:
-            messages.error(request, "Only draft sales can be confirmed.")
+            messages.error(
+                request,
+                "Only draft sales can be confirmed.",
+            )
             return redirect("sale_list")
 
         items = list(
@@ -284,14 +352,17 @@ def sale_confirm(request, sale_id):
         )
 
         if not items:
-            messages.error(request, "This sale has no products.")
+            messages.error(
+                request,
+                "This sale has no products.",
+            )
             return redirect("sale_list")
 
-        # Lock and collect the required stock records.
         stock_records = {}
         required_quantities = {}
 
         for item in items:
+
             key = (item.product_id, item.variant_id)
 
             required_quantities[key] = (
@@ -302,6 +373,7 @@ def sale_confirm(request, sale_id):
             required_quantities.keys(),
             key=lambda key: (key[0], key[1] or 0),
         ):
+
             stock = Stock.objects.select_for_update().filter(
                 warehouse=sale.warehouse,
                 product_id=product_id,
@@ -318,8 +390,8 @@ def sale_confirm(request, sale_id):
 
             stock_records[(product_id, variant_id)] = stock
 
-        # Check all stock before deducting anything.
         for key, required_quantity in required_quantities.items():
+
             stock = stock_records[key]
 
             if stock.quantity < required_quantity:
@@ -332,13 +404,14 @@ def sale_confirm(request, sale_id):
                 )
                 return redirect("sale_list")
 
-        # Deduct stock and create movement history.
         for item in items:
+
             key = (item.product_id, item.variant_id)
             stock = stock_records[key]
 
             stock_before = stock.quantity
             stock.quantity -= item.quantity
+
             stock.save(update_fields=["quantity"])
 
             StockMovement.objects.create(
@@ -389,18 +462,25 @@ def sale_confirm(request, sale_id):
 
     return redirect("sale_list")
 
+
+# ==========================================================
+# SALE DETAIL
+# ==========================================================
+
 @login_required
 def sale_detail(request, sale_id):
     business = get_user_business(request.user)
 
     sale = get_object_or_404(
-        Sale.objects.select_related(
+        get_accessible_sales(
+            request.user,
+            business,
+        ).select_related(
             "customer",
             "warehouse",
             "created_by",
         ),
         id=sale_id,
-        business=business,
     )
 
     items = SaleItem.objects.filter(
@@ -422,18 +502,24 @@ def sale_detail(request, sale_id):
     )
 
 
+# ==========================================================
+# DOWNLOAD SALE INVOICE PDF
+# ==========================================================
+
 @login_required
 def sale_download_pdf(request, sale_id):
     business = get_user_business(request.user)
 
     sale = get_object_or_404(
-        Sale.objects.select_related(
+        get_accessible_sales(
+            request.user,
+            business,
+        ).select_related(
             "customer",
             "warehouse",
             "created_by",
         ),
         id=sale_id,
-        business=business,
     )
 
     items = SaleItem.objects.filter(
@@ -505,7 +591,6 @@ def sale_download_pdf(request, sale_id):
     def money(value):
         return f"Rs. {value:,.2f}"
 
-    # Header
     header = Table(
         [[
             Paragraph("StockPilot", styles["Brand"]),
@@ -521,10 +606,12 @@ def sale_download_pdf(request, sale_id):
     ]))
 
     story.append(header)
+
     story.append(Paragraph(
         "Smart Inventory Management",
         styles["SmallText"],
     ))
+
     story.append(Spacer(1, 8))
 
     status = safe(sale.get_status_display())
@@ -551,7 +638,6 @@ def sale_download_pdf(request, sale_id):
     story.append(status_table)
     story.append(Spacer(1, 20))
 
-    # Customer and invoice details
     customer = sale.customer
 
     bill_to = [
@@ -589,7 +675,6 @@ def sale_download_pdf(request, sale_id):
 
     story.append(Paragraph("ITEM DETAILS", styles["Section"]))
 
-    # Product table
     table_data = [[
         "#",
         "Product",
@@ -601,6 +686,7 @@ def sale_download_pdf(request, sale_id):
     ]]
 
     for index, item in enumerate(items, start=1):
+
         table_data.append([
             str(index),
             Paragraph(safe(item.product.name), styles["SmallText"]),
@@ -651,7 +737,6 @@ def sale_download_pdf(request, sale_id):
     story.append(product_table)
     story.append(Spacer(1, 25))
 
-    # Payment summary
     summary_data = [
         ["Subtotal", money(sale.subtotal)],
         ["Tax", money(sale.tax_amount)],
@@ -695,16 +780,17 @@ def sale_download_pdf(request, sale_id):
 
     story.append(footer)
 
-    # Page number
     def add_page_number(canvas, document):
         canvas.saveState()
         canvas.setFont("Helvetica", 8)
         canvas.setFillColor(colors.grey)
+
         canvas.drawCentredString(
             A4[0] / 2,
             8 * mm,
             f"Page {document.page}",
         )
+
         canvas.restoreState()
 
     doc.build(
@@ -728,6 +814,10 @@ def sale_download_pdf(request, sale_id):
     return response
 
 
+# ==========================================================
+# CREATE SALES RETURN
+# ==========================================================
+
 @login_required
 def sales_return_create(request):
     business = get_user_business(request.user)
@@ -735,6 +825,7 @@ def sales_return_create(request):
     sale_form = SalesReturnForm(
         request.POST or None,
         business=business,
+        user=request.user,
     )
 
     selected_sale = None
@@ -749,13 +840,16 @@ def sales_return_create(request):
             with transaction.atomic():
 
                 sale = get_object_or_404(
-                    Sale.objects.select_for_update(),
+                    get_accessible_sales(
+                        request.user,
+                        business,
+                    ).select_for_update().filter(
+                        status__in=[
+                            Sale.Status.CONFIRMED,
+                            Sale.Status.COMPLETED,
+                        ]
+                    ),
                     pk=selected_sale.pk,
-                    business=business,
-                    status__in=[
-                        Sale.Status.CONFIRMED,
-                        Sale.Status.COMPLETED,
-                    ],
                 )
 
                 selected_sale = sale
@@ -769,7 +863,6 @@ def sales_return_create(request):
                     )
                 )
 
-                # First submission: load invoice products.
                 if "items-TOTAL_FORMS" not in request.POST:
 
                     item_initial = [
@@ -794,7 +887,6 @@ def sales_return_create(request):
                         },
                     )
 
-                # Submission of return quantities.
                 item_formset = SalesReturnItemFormSet(
                     request.POST,
                     prefix="items",
@@ -923,9 +1015,11 @@ def sales_return_create(request):
 
         if selected_sale_id:
 
-            selected_sale = Sale.objects.filter(
+            selected_sale = get_accessible_sales(
+                request.user,
+                business,
+            ).filter(
                 pk=selected_sale_id,
-                business=business,
                 status__in=[
                     Sale.Status.CONFIRMED,
                     Sale.Status.COMPLETED,
@@ -945,6 +1039,7 @@ def sales_return_create(request):
 
                 sale_form = SalesReturnForm(
                     business=business,
+                    user=request.user,
                     initial={"sale": selected_sale},
                 )
 
@@ -980,13 +1075,17 @@ def sales_return_create(request):
     )
 
 
+# ==========================================================
+# SALES RETURN LIST
+# ==========================================================
 
 @login_required
 def sales_return_list(request):
     business = get_user_business(request.user)
 
-    returns = SalesReturn.objects.filter(
-        business=business
+    returns = get_accessible_sales_return_queryset(
+        request.user,
+        business,
     ).select_related(
         "sale",
         "sale__customer",
@@ -1029,12 +1128,19 @@ def sales_return_list(request):
     )
 
 
+# ==========================================================
+# SALES RETURN DETAIL
+# ==========================================================
+
 @login_required
 def sales_return_detail(request, return_id):
     business = get_user_business(request.user)
 
     sales_return = get_object_or_404(
-        SalesReturn.objects.select_related(
+        get_accessible_sales_return_queryset(
+            request.user,
+            business,
+        ).select_related(
             "sale",
             "sale__customer",
             "sale__warehouse",
@@ -1043,7 +1149,6 @@ def sales_return_detail(request, return_id):
             "approved_by",
         ),
         pk=return_id,
-        business=business,
     )
 
     items = list(
@@ -1058,8 +1163,9 @@ def sales_return_detail(request, return_id):
 
     if (
         sales_return.status == SalesReturn.Status.RECEIVED
-        and getattr(request.user, "role", None) == "ADMIN"
+        and request.user.role in ["ADMIN", "MANAGER"]
     ):
+
         approval_initial = [
             {
                 "return_item": item.pk,
@@ -1087,16 +1193,31 @@ def sales_return_detail(request, return_id):
     )
 
 
+# ==========================================================
+# RECEIVE RETURNED ITEMS
+# ==========================================================
+
 @login_required
 @require_POST
 def sales_return_receive(request, return_id):
+
+    if request.user.role not in ["ADMIN", "MANAGER"]:
+        messages.error(
+            request,
+            "You do not have permission to receive returned items.",
+        )
+        return redirect("sales_return_list")
+
     business = get_user_business(request.user)
 
     with transaction.atomic():
+
         sales_return = get_object_or_404(
-            SalesReturn.objects.select_for_update(),
+            get_accessible_sales_return_queryset(
+                request.user,
+                business,
+            ).select_for_update(),
             pk=return_id,
-            business=business,
         )
 
         if sales_return.status != SalesReturn.Status.PENDING:
@@ -1123,7 +1244,7 @@ def sales_return_receive(request, return_id):
 
     messages.success(
         request,
-        "Returned items marked as received. Awaiting admin approval.",
+        "Returned items marked as received. Awaiting approval.",
     )
 
     return redirect(
@@ -1132,12 +1253,15 @@ def sales_return_receive(request, return_id):
     )
 
 
+# ==========================================================
+# APPROVE SALES RETURN AND RESTORE STOCK
+# ==========================================================
 
 @login_required
 @require_POST
 def sales_return_approve(request, return_id):
-    # Only administrators can approve sales returns.
-    if getattr(request.user, "role", None) != "ADMIN":
+
+    if request.user.role not in ["ADMIN", "MANAGER"]:
         messages.error(
             request,
             "You do not have permission to approve sales returns.",
@@ -1149,12 +1273,14 @@ def sales_return_approve(request, return_id):
     with transaction.atomic():
 
         sales_return = get_object_or_404(
-            SalesReturn.objects.select_for_update().select_related(
+            get_accessible_sales_return_queryset(
+                request.user,
+                business,
+            ).select_for_update().select_related(
                 "sale",
                 "sale__warehouse",
             ),
             pk=return_id,
-            business=business,
         )
 
         if sales_return.status != SalesReturn.Status.RECEIVED:
@@ -1177,7 +1303,6 @@ def sales_return_approve(request, return_id):
             ).order_by("pk")
         )
 
-        # Provide one form for every returned product.
         approval_initial = [
             {
                 "return_item": item.pk,
@@ -1208,6 +1333,7 @@ def sales_return_approve(request, return_id):
         submitted_items = {}
 
         for form in formset:
+
             return_item = form.cleaned_data["return_item"]
             approved_quantity = form.cleaned_data["approved_quantity"]
 
@@ -1255,7 +1381,6 @@ def sales_return_approve(request, return_id):
 
             sale_item = return_item.sale_item
 
-            # Restore only the approved quantity.
             if approved_quantity > 0:
 
                 stock, created = (
@@ -1308,6 +1433,7 @@ def sales_return_approve(request, return_id):
             total_refund += return_item.refund_amount
 
         previous_status = sales_return.status
+
         sales_return.status = SalesReturn.Status.APPROVED
         sales_return.approved_by = request.user
         sales_return.approved_at = timezone.now()
@@ -1321,6 +1447,7 @@ def sales_return_approve(request, return_id):
                 "refund_amount",
             ]
         )
+
         log_activity(
             business=business,
             user=request.user,

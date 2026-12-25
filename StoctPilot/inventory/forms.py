@@ -1,6 +1,6 @@
 
 from django import forms
-
+from core.permissions import get_user_warehouses
 from .models import Warehouse, StockMovement
 from products.models import Product,ProductVariant
 
@@ -112,13 +112,14 @@ class StockAdjustmentForm(forms.Form):
         }),
     )
 
-    def __init__(self, *args, business=None, **kwargs):
+    def __init__(self, *args, business=None, user=None, **kwargs):
         super().__init__(*args, **kwargs)
 
-        if business is None:
-            raise ValueError("Business is required.")
+        if business is None or user is None:
+            raise ValueError("Business and user are required.")
 
         self.business = business
+        self.user = user
 
         if self.is_bound:
             selected_product_id = self.data.get(
@@ -137,9 +138,8 @@ class StockAdjustmentForm(forms.Form):
                 is_active=True,
             ).order_by("name")
 
-        self.fields["warehouse"].queryset = Warehouse.objects.filter(
-            business=business,
-            is_active=True,
+        self.fields["warehouse"].queryset = get_user_warehouses(
+            user
         ).order_by("name")
 
     def clean(self):
@@ -235,13 +235,14 @@ class WarehouseTransferForm(forms.Form):
         }),
     )
 
-    def __init__(self, *args, business=None, **kwargs):
+    def __init__(self, *args, business=None, user=None, **kwargs):
         super().__init__(*args, **kwargs)
 
-        if business is None:
-            raise ValueError("Business is required.")
+        if business is None or user is None:
+            raise ValueError("Business and user are required.")
 
         self.business = business
+        self.user = user
 
         if self.is_bound:
             selected_product_id = self.data.get(
@@ -260,10 +261,7 @@ class WarehouseTransferForm(forms.Form):
                 is_active=True,
             ).order_by("name")
 
-        active_warehouses = Warehouse.objects.filter(
-            business=business,
-            is_active=True,
-        ).order_by("name")
+        active_warehouses = get_user_warehouses(user).order_by("name")
 
         self.fields["source_warehouse"].queryset = active_warehouses
         self.fields["destination_warehouse"].queryset = active_warehouses

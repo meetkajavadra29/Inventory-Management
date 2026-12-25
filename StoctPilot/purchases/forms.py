@@ -1,7 +1,7 @@
 
 from django import forms
 from django.forms import formset_factory
-
+from core.permissions import get_user_warehouses
 from suppliers.models import Supplier
 from inventory.models import Warehouse
 from products.models import Product, ProductVariant
@@ -42,11 +42,11 @@ class PurchaseForm(forms.Form):
         })
     )
 
-    def __init__(self, *args, business=None, **kwargs):
+    def __init__(self, *args, business=None, user=None, **kwargs):
         super().__init__(*args, **kwargs)
 
-        if business is None:
-            raise ValueError("Business is required.")
+        if business is None or user is None:
+            raise ValueError("Business and user are required.")
 
         self.business = business
 
@@ -55,11 +55,11 @@ class PurchaseForm(forms.Form):
             is_active=True,
         )
 
-        self.fields["warehouse"].queryset = Warehouse.objects.filter(
-            business=business,
-            is_active=True,
+        self.fields["warehouse"].queryset = (
+            get_user_warehouses(user)
+            .filter(business=business)
+            .order_by("name")
         )
-
 
 class PurchaseItemForm(forms.Form):
 

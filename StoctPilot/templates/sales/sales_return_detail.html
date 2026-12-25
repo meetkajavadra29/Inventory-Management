@@ -1,4 +1,4 @@
- 
+
 {% extends "base.html" %}
 
 {% block content %}
@@ -143,26 +143,32 @@
 
     <!-- Confirm Physical Receipt -->
     {% if sales_return.status == "PENDING" %}
-    <div class="alert alert-warning">
-        Confirm only after the physical returned products have arrived.
-        This action does not restore stock.
-    </div>
+        {% if user.role == "ADMIN" or user.role == "MANAGER" %}
+        <div class="alert alert-warning">
+            Confirm only after the physical returned products have arrived.
+            This action does not restore stock.
+        </div>
 
-    <form method="post"
-          action="{% url 'sales_return_receive' sales_return.pk %}"
-          onsubmit="return confirm('Confirm that the returned items have physically arrived?');">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-success">
-            Confirm Items Received
-        </button>
-    </form>
+        <form method="post"
+              action="{% url 'sales_return_receive' sales_return.pk %}"
+              onsubmit="return confirm('Confirm that the returned items have physically arrived?');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-success">
+                Confirm Items Received
+            </button>
+        </form>
+        {% else %}
+        <div class="alert alert-info">
+            Return request submitted. Waiting for returned items to be received.
+        </div>
+        {% endif %}
 
     {% elif sales_return.status == "RECEIVED" %}
-        {% if user.role == "ADMIN" %}
-        <!-- Admin Approval -->
+        {% if user.role == "ADMIN" or user.role == "MANAGER" %}
+        <!-- Return Approval -->
         <div class="card shadow-sm border-primary mt-4">
             <div class="card-body">
-                <h5 class="mb-2">Administrator Approval</h5>
+                <h5 class="mb-2">Return Approval</h5>
                 <p class="text-muted">
                     Enter the quantity accepted after inspecting each returned product.
                     Enter 0 if the product is damaged or cannot be accepted.
@@ -233,7 +239,7 @@
         </div>
         {% else %}
         <div class="alert alert-info mt-3">
-            Items received successfully. Waiting for administrator approval.
+            Items received successfully. Waiting for approval.
         </div>
         {% endif %}
 

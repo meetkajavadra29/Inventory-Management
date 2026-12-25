@@ -5,7 +5,7 @@
 
 <div class="container mt-4 mb-5">
 
-    
+
     <!-- Header -->
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
@@ -17,39 +17,42 @@
 
         <div class="d-flex gap-2">
 
-            {% if purchase.status == "DRAFT" %}
-                <form method="POST"
-                    action="{% url 'purchase_mark_ordered' purchase.id %}"
-                    onsubmit="return confirm('Are you sure you want to mark this purchase as ordered?');">
+            {% if request.user.role == "ADMIN" or request.user.role == "MANAGER" %}
 
-                    {% csrf_token %}
+                {% if purchase.status == "DRAFT" %}
+                    <form method="POST"
+                        action="{% url 'purchase_mark_ordered' purchase.id %}"
+                        onsubmit="return confirm('Are you sure you want to mark this purchase as ordered?');">
 
-                    <button type="submit" class="btn btn-primary">
-                        Mark as Ordered
-                    </button>
-                </form>
+                        {% csrf_token %}
+
+                        <button type="submit" class="btn btn-primary">
+                            Mark as Ordered
+                        </button>
+                    </form>
+                {% endif %}
+
+                {% if purchase.status == "ORDERED" or purchase.status == "PARTIALLY_RECEIVED" %}
+                    <a href="{% url 'purchase_receive' purchase.id %}"
+                       class="btn btn-success">
+                        Receive Products
+                    </a>
+                {% endif %}
+
+                {% if purchase.status == "DRAFT" or purchase.status == "ORDERED" %}
+                    <form method="POST"
+                        action="{% url 'purchase_cancel' purchase.id %}"
+                        onsubmit="return confirm('Are you sure you want to cancel this purchase? This action cannot be undone.');">
+
+                        {% csrf_token %}
+
+                        <button type="submit" class="btn btn-danger">
+                            Cancel Purchase
+                        </button>
+                    </form>
+                {% endif %}
+
             {% endif %}
-
-            {% if purchase.status == "ORDERED" or purchase.status == "PARTIALLY_RECEIVED" %}
-                <a href="{% url 'purchase_receive' purchase.id %}"
-                class="btn btn-success">
-                    Receive Products
-                </a>
-            {% endif %}
-
-            {% if purchase.status == "DRAFT" or purchase.status == "ORDERED" %}
-            <form method="POST"
-                action="{% url 'purchase_cancel' purchase.id %}"
-                onsubmit="return confirm('Are you sure you want to cancel this purchase? This action cannot be undone.');">
-
-                {% csrf_token %}
-
-                <button type="submit" class="btn btn-danger">
-                    Cancel Purchase
-                </button>
-            </form>
-            {% endif %}
-
 
             <a href="{% url 'purchase_list' %}" class="btn btn-secondary">
                 Back to Purchases
@@ -147,7 +150,7 @@
                             <th>Unit Price</th>
                             <th>Subtotal</th>
                             <th>Tax</th>
-                            
+
                         </tr>
                     </thead>
 
