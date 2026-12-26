@@ -204,7 +204,7 @@ class VerifiedEmailAuthenticationForm(AuthenticationForm):
             raise ValidationError(
                 "Please verify your email address before logging in."
             )
-        
+
 
 class PersonalProfileForm(forms.ModelForm):
 
@@ -346,6 +346,13 @@ class TeamUserForm(forms.ModelForm):
                 self.fields["role"].choices = [
                     (User.Role.STAFF, "User"),
                 ]
+                self.fields["manager"].queryset = User.objects.filter(
+                    pk=actor.pk,
+                    business=actor.business,
+                    role=User.Role.MANAGER,
+                    is_active=True,
+                )
+
                 self.fields["role"].initial = User.Role.STAFF
                 self.fields["role"].disabled = True
 
@@ -359,6 +366,8 @@ class TeamUserForm(forms.ModelForm):
 
         if not self.actor:
             raise ValidationError("User permission context is missing.")
+
+        self.instance.business = self.actor.business
 
         password1 = cleaned_data.get("password1")
         password2 = cleaned_data.get("password2")
