@@ -1,0 +1,270 @@
+
+{% extends "base.html" %}
+{% load audit_filters %}
+{% block content %}
+<div class="container mt-4 mb-5">
+
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <h2>
+                <i class="bi bi-clock-history me-2"></i>Audit Logs
+            </h2>
+            <p class="text-muted mb-0">
+                Track activities and changes across your business.
+            </p>
+        </div>
+
+        <a href="{% url 'notification_list' %}" class="btn btn-outline-secondary">
+            <i class="bi bi-bell me-1"></i> Notifications
+        </a>
+    </div>
+
+    <!-- Search and Filters -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-body">
+            <h5 class="mb-0">Search and Filters</h5>
+        </div>
+
+        <div class="card-body">
+            <form method="GET">
+                <div class="row g-3">
+
+                    <div class="col-md-6 col-lg-4">
+                        <label for="audit-search" class="form-label">Search</label>
+                        <input
+                            type="text"
+                            id="audit-search"
+                            name="search"
+                            class="form-control"
+                            placeholder="Description, record, action..."
+                            value="{{ search }}"
+                        >
+                    </div>
+
+                    <div class="col-md-6 col-lg-4">
+                        <label for="audit-action" class="form-label">Action</label>
+                        <select id="audit-action" name="action" class="form-select">
+                            <option value="">All Actions</option>
+                            {% for item in actions %}
+                                <option value="{{ item }}"
+                                    {% if selected_action == item %}selected{% endif %}>
+                                    {{ item|action_label }}
+                                                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-6 col-lg-4">
+                        <label for="audit-table" class="form-label">Module</label>
+                        <select id="audit-table" name="table" class="form-select">
+                            <option value="">All Modules</option>
+                            {% for item in tables %}
+                                <option value="{{ item }}"
+                                    {% if selected_table == item %}selected{% endif %}>
+                                    {{ item }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-6 col-lg-4">
+                        <label for="audit-user" class="form-label">User</label>
+                        <select id="audit-user" name="user" class="form-select">
+                            <option value="">All Users</option>
+                            {% for item in users %}
+                                <option value="{{ item.user_id }}"
+                                    {% if selected_user == item.user_id|stringformat:"s" %}selected{% endif %}>
+                                    {{ item.user__username }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-6 col-lg-4">
+                        <label for="audit-date-from" class="form-label">From Date</label>
+                        <input
+                            type="date"
+                            id="audit-date-from"
+                            name="date_from"
+                            class="form-control"
+                            value="{{ date_from }}"
+                        >
+                    </div>
+
+                    <div class="col-md-6 col-lg-4">
+                        <label for="audit-date-to" class="form-label">To Date</label>
+                        <input
+                            type="date"
+                            id="audit-date-to"
+                            name="date_to"
+                            class="form-control"
+                            value="{{ date_to }}"
+                        >
+                    </div>
+
+                </div>
+
+                <div class="d-flex gap-2 mt-3">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-search me-1"></i> Apply Filters
+                    </button>
+
+                    <a href="{% url 'audit_log_list' %}"
+                       class="btn btn-outline-secondary">
+                        <i class="bi bi-x-circle me-1"></i> Clear
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Audit Records -->
+    <div class="card shadow-sm">
+
+        <div class="card-header bg-body d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">Activity History</h5>
+            <span class="badge bg-secondary">
+                {{ page_obj.paginator.count }} Records
+            </span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+
+                <thead class="table-light">
+                    <tr>
+                        <th>Date &amp; Time</th>
+                        <th>User</th>
+                        <th>Action</th>
+                        <th>Module</th>
+                        <th>Record</th>
+                        <th>Description</th>
+                        <th></th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for log in audit_logs %}
+                    <tr>
+
+                        <td class="text-nowrap">
+                            {{ log.created_at|date:"d M Y" }}
+                            <br>
+                            <small class="text-muted">
+                                {{ log.created_at|date:"h:i A" }}
+                            </small>
+                        </td>
+
+                        <td>
+                            {% if log.user %}
+                                {{ log.user.get_full_name|default:log.user.username }}
+                            {% else %}
+                                <span class="text-muted">Deleted User</span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            <span class="badge bg-primary">
+                                {{ log.action|action_label }}
+                            </span>
+                        </td>
+
+                        <td>
+                            {{ log.table_name }}
+                        </td>
+
+                        <td>
+                            {% if log.object_repr %}
+                                {{ log.object_repr }}
+                            {% elif log.record_id %}
+                                #{{ log.record_id }}
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+
+                        <td style="min-width: 220px;">
+                            {{ log.description|default:"—"|truncatechars:100 }}
+                        </td>
+
+                        <td>
+                            <a href="{% url 'audit_log_detail' log.id %}"
+                               class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye me-1"></i> View
+                            </a>
+                        </td>
+
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center py-5">
+                            <i class="bi bi-journal-x display-5 text-muted"></i>
+
+                            <h5 class="mt-3">No Audit Records Found</h5>
+
+                            <p class="text-muted mb-0">
+                                Try changing your search or filters.
+                            </p>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        {% if page_obj.has_other_pages %}
+        <div class="card-footer bg-body">
+            <nav aria-label="Audit log pagination">
+                <ul class="pagination justify-content-center mb-0">
+
+                    {% if page_obj.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link"
+                           href="?page=1&search={{ search|urlencode }}&action={{ selected_action|urlencode }}&table={{ selected_table|urlencode }}&user={{ selected_user|urlencode }}&date_from={{ date_from|urlencode }}&date_to={{ date_to|urlencode }}">
+                            First
+                        </a>
+                    </li>
+
+                    <li class="page-item">
+                        <a class="page-link"
+                           href="?page={{ page_obj.previous_page_number }}&search={{ search|urlencode }}&action={{ selected_action|urlencode }}&table={{ selected_table|urlencode }}&user={{ selected_user|urlencode }}&date_from={{ date_from|urlencode }}&date_to={{ date_to|urlencode }}">
+                            Previous
+                        </a>
+                    </li>
+                    {% endif %}
+
+                    <li class="page-item active">
+                        <span class="page-link">
+                            {{ page_obj.number }} /
+                            {{ page_obj.paginator.num_pages }}
+                        </span>
+                    </li>
+
+                    {% if page_obj.has_next %}
+                    <li class="page-item">
+                        <a class="page-link"
+                           href="?page={{ page_obj.next_page_number }}&search={{ search|urlencode }}&action={{ selected_action|urlencode }}&table={{ selected_table|urlencode }}&user={{ selected_user|urlencode }}&date_from={{ date_from|urlencode }}&date_to={{ date_to|urlencode }}">
+                            Next
+                        </a>
+                    </li>
+
+                    <li class="page-item">
+                        <a class="page-link"
+                           href="?page={{ page_obj.paginator.num_pages }}&search={{ search|urlencode }}&action={{ selected_action|urlencode }}&table={{ selected_table|urlencode }}&user={{ selected_user|urlencode }}&date_from={{ date_from|urlencode }}&date_to={{ date_to|urlencode }}">
+                            Last
+                        </a>
+                    </li>
+                    {% endif %}
+
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
+
+    </div>
+
+</div>
+{% endblock %}

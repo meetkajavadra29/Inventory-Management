@@ -1,0 +1,169 @@
+
+{% extends "base.html" %}
+{% load audit_filters %}
+{% block content %}
+<div class="container mt-4 mb-5">
+
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <h2><i class="bi bi-journal-text me-2"></i>Audit Log Details</h2>
+            <p class="text-muted mb-0">
+                Detailed record of a business activity.
+            </p>
+        </div>
+
+        <a href="{% url 'audit_log_list' %}"
+           class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i> Back to Audit Logs
+        </a>
+    </div>
+
+    <!-- Basic Information -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-body">
+            <h5 class="mb-0">Activity Information</h5>
+        </div>
+
+        <div class="card-body">
+            <div class="row g-4">
+
+                <div class="col-md-6">
+                    <small class="text-muted">Action</small>
+                    <h6 class="mt-1">
+                        <span class="badge bg-primary">
+                            {{ audit_log.action|action_label }}
+                        </span>
+                    </h6>
+                </div>
+
+                <div class="col-md-6">
+                    <small class="text-muted">Module</small>
+                    <h6 class="mt-1">{{ audit_log.table_name }}</h6>
+                </div>
+
+                <div class="col-md-6">
+                    <small class="text-muted">Record ID</small>
+                    <h6 class="mt-1">
+                        {{ audit_log.record_id|default:"—" }}
+                    </h6>
+                </div>
+
+                <div class="col-md-6">
+                    <small class="text-muted">Record Name</small>
+                    <h6 class="mt-1">
+                        {{ audit_log.object_repr|default:"—" }}
+                    </h6>
+                </div>
+
+                <div class="col-md-6">
+                    <small class="text-muted">Performed By</small>
+                    <h6 class="mt-1">
+                        {% if audit_log.user %}
+                            {{ audit_log.user.get_full_name|default:audit_log.user.username }}
+                        {% else %}
+                            Deleted User
+                        {% endif %}
+                    </h6>
+                </div>
+
+                <div class="col-md-6">
+                    <small class="text-muted">Date & Time</small>
+                    <h6 class="mt-1">
+                        {{ audit_log.created_at|date:"d M Y, h:i A" }}
+                    </h6>
+                </div>
+
+                <div class="col-12">
+                    <small class="text-muted">Description</small>
+                    <p class="mt-1 mb-0">
+                        {{ audit_log.description|default:"No description available." }}
+                    </p>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Old and New Values -->
+    <div class="row g-4">
+
+        <div class="col-lg-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-body">
+                    <h5 class="mb-0">
+                        <i class="bi bi-arrow-counterclockwise me-2"></i>
+                        Previous Values
+                    </h5>
+                </div>
+
+                <div class="card-body">
+                    {% if audit_log.old_values %}
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Field</th>
+                                        <th>Previous Value</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for key, value in audit_log.old_values.items %}
+                                    <tr>
+                                        <td class="fw-semibold">{{ key|title }}</td>
+                                        <td>{{ value|default:"—" }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="text-muted mb-0">
+                            No previous values recorded.
+                        </p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-body">
+                    <h5 class="mb-0">
+                        <i class="bi bi-arrow-right-circle me-2"></i>
+                        Updated Values
+                    </h5>
+                </div>
+
+                <div class="card-body">
+                    {% if audit_log.new_values %}
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Field</th>
+                                        <th>Updated Value</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for key, value in audit_log.new_values.items %}
+                                    <tr>
+                                        <td class="fw-semibold">{{ key|title }}</td>
+                                        <td>{{ value|default:"—" }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="text-muted mb-0">
+                            No updated values recorded.
+                        </p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+</div>
+{% endblock %}

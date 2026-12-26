@@ -254,7 +254,8 @@
                         <span class="d-lg-none ms-2">Notifications</span>
                     </a>
                 </li>
-                <!-- Team Management -->
+
+                <!-- Team Management and Audit Logs -->
                 {% if user.role == "ADMIN" or user.role == "MANAGER" %}
                 <li class="nav-item">
                     <a class="nav-link" href="{% url 'accounts:team_list' %}">
@@ -262,9 +263,17 @@
                         Team
                     </a>
                 </li>
+
+                <li class="nav-item">
+                    <a class="nav-link" href="{% url 'audit_log_list' %}">
+                        <i class="bi bi-clock-history me-1"></i>
+                        Audit Logs
+                    </a>
+                </li>
                 {% endif %}
-                    <!-- Profile -->
-                <li class="nav-item dropdown ms-lg-2">
+
+                <!-- Profile -->
+                 <li class="nav-item dropdown ms-lg-2">
                     <a class="nav-link dropdown-toggle profile-link"
                        href="#" role="button" data-bs-toggle="dropdown">
 
